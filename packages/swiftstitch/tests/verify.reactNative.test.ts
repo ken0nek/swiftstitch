@@ -63,3 +63,18 @@ test('every simulator command names the simulator', () => {
   expect(simulatorCommand('UDID-1', 'install', '/work/Consumer.app')).toEqual(['xcrun', 'simctl', 'install', 'UDID-1', '/work/Consumer.app'])
   expect(simulatorCommand('UDID-1', 'launch', 'org.example.consumer')).toEqual(['xcrun', 'simctl', 'launch', 'UDID-1', 'org.example.consumer'])
 })
+
+test('the Android app is built as a release APK for the ABIs the tarball has, with no Gradle daemon left behind', async () => {
+  const { adbCommand, applicationId, builtApkPath, gradleBuildCommand } = await import('../src/verify/reactNative')
+  expect(gradleBuildCommand(['arm64-v8a', 'x86_64'])).toEqual([
+    './gradlew',
+    ':app:assembleRelease',
+    '-PreactNativeArchitectures=arm64-v8a,x86_64',
+    '--no-daemon',
+    '--console=plain',
+  ])
+  expect(builtApkPath('/work/android')).toBe('/work/android/app/build/outputs/apk/release/app-release.apk')
+  expect(applicationId('android {\n    defaultConfig {\n        applicationId "com.example.consumer"\n    }\n}')).toBe('com.example.consumer')
+  expect(() => applicationId('android {}')).toThrow(/applicationId/)
+  expect(adbCommand('emulator-5554', 'reverse', 'tcp:4100', 'tcp:4100')).toEqual(['adb', '-s', 'emulator-5554', 'reverse', 'tcp:4100', 'tcp:4100'])
+})

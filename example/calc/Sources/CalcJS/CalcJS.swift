@@ -36,10 +36,43 @@ import JavaScriptKit
     }
 }
 
-@JS public class JSCounter {
-    private let counter = Counter()
+@JS public func sum(_ values: [Int]) -> Int { CalcCore.sum(values) }
 
-    @JS public init() {}
+@JS public func evens(_ values: [Int]) -> [Bool] { CalcCore.evens(values) }
+
+@JS public func rowSums(_ rows: [[Int]]) -> [Int] { CalcCore.rowSums(rows) }
+
+@JS public func firstIndex(of value: Int, in values: [Int]) -> Int? { CalcCore.firstIndex(of: value, in: values) }
+
+@JS public func successor(of value: Int?) -> Int? { CalcCore.successor(of: value) }
+
+@JS public func rounded(_ x: Double, places: Int = 2) -> Double { CalcCore.rounded(x, places: places) }
+
+@JS public func makeCounter(startingAt start: Int64) -> JSCounter? {
+    CalcCore.makeCounter(startingAt: start).map(JSCounter.init)
+}
+
+@JS public func reading(of counter: JSCounter) -> Int64 { CalcCore.reading(of: counter.counter) }
+
+@JS public func countUp(to limit: Int64, _ body: (Int64) -> Void) { CalcCore.countUp(to: limit, body) }
+
+@JS public class JSCounter {
+    let counter: Counter
+
+    @JS public init(start: Int64, step: Int = 1) {
+        counter = Counter(start: start, step: step)
+    }
+
+    init(_ counter: Counter) {
+        self.counter = counter
+    }
+
+    @JS public var count: Int64 { counter.count }
+
+    @JS public var step: Int {
+        get { counter.step }
+        set { counter.step = newValue }
+    }
 
     @JS public func increment() -> Int64 { counter.increment() }
 }

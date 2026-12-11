@@ -1,12 +1,26 @@
-import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliCompress, constants } from 'node:zlib'
 import type { AndroidAbi, PackConfig, Target } from './config'
 import {
+  BROWSER_ENTRY_FILE,
+  NITRO_ANDROID_MANIFEST,
+  NITRO_ANDROID_SOURCE_DIR,
+  NITRO_ANDROID_STAGED_SOURCE_DIR,
   NITRO_SOURCE_PATHS,
   PACK_RECORD_FILE,
+  WASM_CHECKS_FILE,
   WASM_DIR,
+  browserEntrySource,
   composePackageJson,
+  nitroAndroidAdapterSource,
+  nitroAndroidCMakeSource,
+  nitroAndroidGradlePropertiesSource,
+  nitroAndroidGradleSource,
+  nitroAndroidPackagePath,
+  nitroAndroidPackageSource,
   nitroPackageManifestSource,
   nodeEntrySource,
   nodeEntryTypes,
@@ -33,8 +47,25 @@ export interface AssembleInput {
   wasmOutputDir: string
   stageDir: string
   toolchain: string
+  /** The Swift SDK id SwiftPM built the module with. */
+  wasmSdk: string
+  /** What `wasm-opt --version` printed, when PackageToJS had a `wasm-opt` to run. */
+  wasmOpt?: string
   android?: AndroidArtifacts[]
   nitro?: NitroPackage
+  /** With both the Nitro and the Android target: the names of the module's Android half, and the Swift toolchain's C++ shim headers. */
+  nitroAndroid?: { cxxLibName: string; namespace: string[]; cxxNamespace: string[]; swiftToCxxDir: string }
+}
+
+/** The quality a static host compresses at once, ahead of time. Not a faster one: this is the size a download can reach. */
+const BROTLI_QUALITY = 11
+
+async function brotliBytes(file: string): Promise<number> {
+  const data = await readFile(file)
+  const compressed = await promisify(brotliCompress)(data, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [constants.BROTLI_PARAM_SIZE_HINT]: data.length },
+  })
+  return compressed.length
 }
 
 export interface PackRecord {
@@ -42,7 +73,18 @@ export interface PackRecord {
   version: string
   toolchain: string
   targets: {
-    wasm: { product: string; file: string; bytes: number }
+    wasm: {
+      product: string
+      /** The Swift SDK id the module was built with; an Embedded Swift build is told from a full one by it. */
+      sdk: string
+      file: string
+      bytes: number
+      brotli: { quality: number; bytes: number }
+      /** The `wasm-opt` that stripped and optimized the module; `null` when the module is as the linker wrote it. */
+      wasmOpt: string | null
+      /** Whether the entries check integer arguments, with the package's `wasm-checks.js`. */
+      integerChecks: boolean
+    }
     swiftpm?: { product: string; dir: string }
     android?: {
       product: string
@@ -50,7 +92,7 @@ export interface PackRecord {
       header: string
       abis: Record<string, { file: string; bytes: number }[]>
     }
-    nitro?: { moduleName: string; target: string; version: string }
+    nitro?: { moduleName: string; target: string; version: string; android?: { cxxLibName: string; namespace: string } }
   }
 }
 
@@ -64,15 +106,28 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
   // PackageToJS's own package.json marks the tree private at version 0.0.0; nested, it would shadow ours.
   const skipped = new Set([join(wasmOutputDir, 'package.json'), join(wasmOutputDir, 'node_modules')])
   await cp(wasmOutputDir, join(stageDir, WASM_DIR), { recursive: true, filter: source => !skipped.has(source) })
-  await writeFile(join(stageDir, 'node.js'), nodeEntrySource())
+  const integerChecks = existsSync(join(packageDir, WASM_CHECKS_FILE))
+  await writeFile(join(stageDir, 'node.js'), nodeEntrySource({ integerChecks }))
   await writeFile(join(stageDir, 'node.d.ts'), nodeEntryTypes())
+  if (integerChecks) {
+    await cp(join(packageDir, WASM_CHECKS_FILE), join(stageDir, WASM_CHECKS_FILE))
+    await writeFile(join(stageDir, BROWSER_ENTRY_FILE), browserEntrySource())
+  }
 
   const record: PackRecord = {
     name: config.name,
     version: config.version,
     toolchain: input.toolchain,
     targets: {
-      wasm: { product: config.wasm.product, file: wasmFile, bytes: (await stat(join(stageDir, wasmFile))).size },
+      wasm: {
+        product: config.wasm.product,
+        sdk: input.wasmSdk,
+        file: wasmFile,
+        bytes: (await stat(join(stageDir, wasmFile))).size,
+        brotli: { quality: BROTLI_QUALITY, bytes: await brotliBytes(join(stageDir, wasmFile)) },
+        wasmOpt: input.wasmOpt ?? null,
+        integerChecks,
+      },
     },
   }
 
@@ -131,10 +186,38 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
     }
   }
 
+  if (input.nitroAndroid && record.targets.nitro && record.targets.android && config.android && input.android?.length) {
+    const sourceDir = join(packageDir, NITRO_ANDROID_SOURCE_DIR)
+    const sources = (await readdir(sourceDir)).filter(file => /\.(cpp|hpp|h)$/.test(file)).sort()
+    const module = {
+      ...input.nitroAndroid,
+      sources,
+      abis: input.android.map(artifacts => artifacts.abi),
+      libraries: input.android[0].libraries.map(library => basename(library)),
+      minSdk: config.android.minSdk,
+    }
+    await mkdir(join(stageDir, NITRO_ANDROID_STAGED_SOURCE_DIR), { recursive: true })
+    for (const file of sources) await cp(join(sourceDir, file), join(stageDir, NITRO_ANDROID_STAGED_SOURCE_DIR, file))
+    await writeFile(join(stageDir, NITRO_ANDROID_STAGED_SOURCE_DIR, 'cpp-adapter.cpp'), nitroAndroidAdapterSource(module, record.targets.nitro.moduleName))
+    await writeFile(join(stageDir, 'android/CMakeLists.txt'), nitroAndroidCMakeSource(module))
+    await writeFile(join(stageDir, 'android/build.gradle'), nitroAndroidGradleSource(module))
+    await writeFile(join(stageDir, 'android/gradle.properties'), nitroAndroidGradlePropertiesSource(module))
+    await writeFile(join(stageDir, 'android/src/main/AndroidManifest.xml'), NITRO_ANDROID_MANIFEST)
+    const packagePath = join(stageDir, nitroAndroidPackagePath(module))
+    await mkdir(join(packagePath, '..'), { recursive: true })
+    await writeFile(packagePath, nitroAndroidPackageSource(module))
+    // The header the Swift compiler writes includes these two from the toolchain; an app that builds the module has none.
+    await cp(input.nitroAndroid.swiftToCxxDir, join(stageDir, 'android/include/swiftToCxx'), {
+      recursive: true,
+      filter: source => !source.endsWith('.json'),
+    })
+    record.targets.nitro.android = { cxxLibName: module.cxxLibName, namespace: `com.margelo.nitro.${module.namespace.join('.')}` }
+  }
+
   await writeFile(join(stageDir, PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n')
   await writeFile(
     join(stageDir, 'package.json'),
-    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro), null, 2) + '\n',
+    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro, { integerChecks }), null, 2) + '\n',
   )
   return record
 }

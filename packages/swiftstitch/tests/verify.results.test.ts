@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test'
 import { swiftpmRunCommand } from '../src/verify/consumers'
-import { formatResults, settle, verified, type RuntimeResult } from '../src/verify'
+import { formatResults, settle, swiftRuntimeLinkFlags, verified, type RuntimeResult } from '../src/verify'
+import { NO_BROWSER_NOTE } from '../src/verify/browser'
 
 test('a consumer that throws becomes a failed row, and the rows before it are kept', async () => {
   const results: RuntimeResult[] = []
@@ -34,4 +35,19 @@ test('a failed row prints as failed with what the consumer printed, under the ro
 
 test('the SwiftPM consumer runs without --quiet, which hides why a build failed', () => {
   expect(swiftpmRunCommand()).toEqual(['swift', 'run', 'Consumer'])
+})
+
+test('a browser row with no browser to run in prints as skipped with the reason, and is not a pass', () => {
+  const results: RuntimeResult[] = [
+    { runtime: 'node', status: 'ok', cases: [{ name: 'add', status: 'ok' }] },
+    { runtime: 'browser', status: 'skipped', note: NO_BROWSER_NOTE },
+  ]
+  const lines = formatResults(results).split('\n')
+  expect(lines[1]).toMatch(/^browser\s+skipped  no Chrome, Chromium or Edge found; set SWIFTSTITCH_BROWSER=/)
+  expect(lines[1]).not.toContain('ok')
+})
+
+test('the Android consumer links the packed Swift standard library, which a swift::Array in C++ refers to', () => {
+  expect(swiftRuntimeLinkFlags(['libCalcCxx.so', 'libswiftCore.so', 'libswift_Concurrency.so'])).toEqual(['-lswiftCore'])
+  expect(swiftRuntimeLinkFlags(['libCalcCxx.so'])).toEqual([])
 })

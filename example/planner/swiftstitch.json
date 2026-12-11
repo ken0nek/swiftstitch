@@ -1,0 +1,14 @@
+{
+  "name": "@example/planner",
+  "version": "0.3.1",
+  "wasm": { "product": "PlannerWasm" },
+  "swiftpm": { "product": "Planning" },
+  "android": {
+    "product": "PlanningCxx",
+    "abis": ["arm64-v8a"],
+    "minSdk": 28,
+    "include": ["Sources/PlanningCxxSupport/include"]
+  },
+  "nitro": { "target": "Planning" },
+  "emit": { "facade": "PlanningWeb", "core": "Planning", "typePrefix": "Web" }
+}

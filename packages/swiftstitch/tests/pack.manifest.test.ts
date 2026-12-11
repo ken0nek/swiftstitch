@@ -1,5 +1,11 @@
 import { test, expect } from 'bun:test'
-import { composePackageJson, nitroPackageManifestSource, nodeEntrySource, podspecSource } from '../src/pack/manifest'
+import {
+  browserEntrySource,
+  composePackageJson,
+  nitroPackageManifestSource,
+  nodeEntrySource,
+  podspecSource,
+} from '../src/pack/manifest'
 import { parseConfig } from '../src/pack/config'
 
 const config = parseConfig({
@@ -114,4 +120,68 @@ test('the Node entry instantiates with the Node setup PackageToJS leaves unexpor
   expect(source).toContain(`from './wasm/instantiate.js'`)
   expect(source).toContain(`from './wasm/platforms/node.js'`)
   expect(source).toContain('export async function init')
+})
+
+test('with integer checks both Wasm entries go through them, and the browser gets an entry of its own', () => {
+  const manifest = composePackageJson(config, packageToJs, ['wasm'], undefined, { integerChecks: true })
+  expect(manifest.exports['.'].node.default).toBe('./node.js')
+  expect(manifest.exports['.'].browser).toEqual({ types: './wasm/index.d.ts', default: './browser.js' })
+  expect(manifest.exports['.'].default).toEqual({ types: './wasm/index.d.ts', default: './browser.js' })
+  expect(manifest.files).toEqual(['node.js', 'node.d.ts', 'wasm/', 'swiftstitch-pack.json', 'browser.js', 'wasm-checks.js'])
+
+  for (const entry of [nodeEntrySource({ integerChecks: true }), browserEntrySource()]) {
+    expect(entry).toContain("import { checkedExports } from './wasm-checks.js'")
+    expect(entry).toContain('exports: checkedExports(instance.exports)')
+  }
+  expect(browserEntrySource()).toContain("import { init as initWasm } from './wasm/index.js'")
+  expect(nodeEntrySource()).not.toContain('wasm-checks')
+})
+
+const androidModule = {
+  cxxLibName: 'NitroCalc',
+  namespace: ['calc'],
+  cxxNamespace: ['calc'],
+  sources: ['HybridCalc.cpp', 'HybridCalc.hpp', 'HybridCounter.cpp', 'HybridCounter.hpp'],
+  abis: ['arm64-v8a'],
+  libraries: ['libCalcCxx.so', 'libswiftCore.so', 'libswift_Concurrency.so'],
+  minSdk: 28,
+}
+
+test("the module's CMake file builds the package's C++ classes with nitrogen's and links what pack built for Swift", async () => {
+  const { nitroAndroidCMakeSource } = await import('../src/pack/manifest')
+  const cmake = nitroAndroidCMakeSource(androidModule)
+  expect(cmake).toContain('add_library(NitroCalc SHARED\n  src/main/cpp/cpp-adapter.cpp\n  src/main/cpp/HybridCalc.cpp\n  src/main/cpp/HybridCounter.cpp\n)')
+  expect(cmake).not.toContain('HybridCalc.hpp\n')
+  expect(cmake).toContain('include(${CMAKE_CURRENT_SOURCE_DIR}/../nitrogen/generated/android/NitroCalc+autolinking.cmake)')
+  expect(cmake).toContain('foreach(library CalcCxx swiftCore swift_Concurrency)')
+  expect(cmake).toContain('IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/${ANDROID_ABI}/lib${library}.so"')
+})
+
+test('libc++_shared is linked before the Swift libraries, which export their own std::exception type information', async () => {
+  const { nitroAndroidCMakeSource } = await import('../src/pack/manifest')
+  const link = nitroAndroidCMakeSource(androidModule).split('\n').find(line => line.startsWith('target_link_libraries('))!
+  expect(link.indexOf(' c++_shared ')).toBeGreaterThan(0)
+  expect(link.indexOf(' c++_shared ')).toBeLessThan(link.indexOf(' CalcCxx '))
+  expect(link.indexOf(' c++_shared ')).toBeLessThan(link.indexOf(' swiftCore '))
+})
+
+test("the module's Gradle file builds only the ABIs the tarball has libraries for", async () => {
+  const { nitroAndroidGradleSource, nitroAndroidGradlePropertiesSource } = await import('../src/pack/manifest')
+  const gradle = nitroAndroidGradleSource({ ...androidModule, abis: ['arm64-v8a', 'x86_64'], namespace: ['tide', 'table'] })
+  expect(gradle).toContain('namespace "com.margelo.nitro.tide.table"')
+  expect(gradle).toContain('abiFilters "arm64-v8a", "x86_64"')
+  expect(gradle).toContain('minSdkVersion 28')
+  expect(gradle).toContain('apply from: "../nitrogen/generated/android/NitroCalc+autolinking.gradle"')
+  expect(gradle).toContain('implementation project(":react-native-nitro-modules")')
+  expect(nitroAndroidGradlePropertiesSource(androidModule)).toContain('NitroCalc_ndkVersion=30.0.16248370')
+})
+
+test('the adapter registers the classes when the library loads, and the React package loads the library', async () => {
+  const { nitroAndroidAdapterSource, nitroAndroidPackagePath, nitroAndroidPackageSource } = await import('../src/pack/manifest')
+  const module = { ...androidModule, namespace: ['tide', 'table'], cxxNamespace: ['tide'] }
+  expect(nitroAndroidAdapterSource(module, 'NitroTide')).toContain('#include <NitroTide/private/NitroCalcOnLoad.hpp>')
+  expect(nitroAndroidAdapterSource(module, 'NitroTide')).toContain('margelo::nitro::tide::registerAllNatives();')
+  expect(nitroAndroidPackagePath(module)).toBe('android/src/main/java/com/margelo/nitro/tide/table/NitroCalcPackage.kt')
+  expect(nitroAndroidPackageSource(module)).toContain('package com.margelo.nitro.tide.table')
+  expect(nitroAndroidPackageSource(module)).toContain('NitroCalcOnLoad.initializeNative()')
 })

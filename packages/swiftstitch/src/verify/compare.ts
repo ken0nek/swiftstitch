@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
-export type Runtime = 'node' | 'swiftpm' | `android-${string}` | 'react-native-ios'
+export type Runtime = 'node' | 'browser' | 'swiftpm' | `android-${string}` | 'react-native-ios' | 'react-native-android'
 
 /**
  * One case's expected value: a JSON value every runtime must report, or

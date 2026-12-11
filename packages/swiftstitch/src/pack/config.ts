@@ -20,6 +20,11 @@ export interface PackConfig {
   android?: { product: string; abis: AndroidAbi[]; minSdk: number; include?: string[] }
   /** `target` is the SwiftPM target the Hybrid classes import, with its sources at `Sources/<target>`. */
   nitro?: { target: string }
+  /**
+   * What `emit` reads and writes for: `facade` is the `@JS` target, `core` the module its
+   * functions forward to, and `typePrefix` what a facade type's name adds to the core's.
+   */
+  emit?: { facade: string; core: string; typePrefix: string }
 }
 
 export interface TargetSelection {
@@ -85,6 +90,17 @@ export function parseConfig(input: unknown): PackConfig {
       throw new Error(`${CONFIG_FILE}: nitro needs a swiftpm block: that target ships the Swift sources nitro builds`)
     }
     config.nitro = { target: nonEmptyString(record(raw.nitro, 'nitro').target, 'nitro.target') }
+  }
+  if (raw.emit !== undefined) {
+    const emit = record(raw.emit, 'emit')
+    if (emit.typePrefix !== undefined && typeof emit.typePrefix !== 'string') {
+      throw new Error(`${CONFIG_FILE}: emit.typePrefix must be a string`)
+    }
+    config.emit = {
+      facade: nonEmptyString(emit.facade, 'emit.facade'),
+      core: nonEmptyString(emit.core, 'emit.core'),
+      typePrefix: emit.typePrefix ?? '',
+    }
   }
   return config
 }

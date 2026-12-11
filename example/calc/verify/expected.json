@@ -3,36 +3,86 @@
   "greet": {
     "byRuntime": {
       "node": "Hello, wörld 🌍",
+      "browser": "Hello, wörld 🌍",
       "swiftpm": "Hello, wörld 🌍",
       "react-native-ios": "Hello, wörld 🌍",
+      "react-native-android": "Hello, wörld 🌍",
       "android-arm64": "Hello, android"
     }
   },
+  "sum": 6,
+  "evens": [false, true, true],
+  "rowSums": [3, 7, 0],
+  "firstIndex": 1,
+  "firstIndexMissing": null,
+  "successor": 42,
+  "successorOfNothing": null,
+  "rounded": 3.14,
+  "roundedToThree": 3.142,
   "scale": {
     "byRuntime": {
       "node": { "x": 3, "y": 6 },
+      "browser": { "x": 3, "y": 6 },
       "swiftpm": { "x": 3, "y": 6 },
       "react-native-ios": { "x": 3, "y": 6 },
+      "react-native-android": { "x": 3, "y": 6 },
       "android-arm64": { "x": 3, "y": 6 }
     }
   },
-  "double": { "byRuntime": { "node": "42", "swiftpm": "42", "react-native-ios": "42", "android-arm64": "42" } },
-  "squareRoot": { "byRuntime": { "node": 3, "swiftpm": 3, "react-native-ios": 3, "android-arm64": 3 } },
+  "double": { "byRuntime": { "node": "42", "browser": "42", "swiftpm": "42", "react-native-ios": "42", "react-native-android": "42", "android-arm64": "42" } },
+  "squareRoot": { "byRuntime": { "node": 3, "browser": 3, "swiftpm": 3, "react-native-ios": 3, "react-native-android": 3, "android-arm64": 3 } },
   "squareRootNegative": {
     "byRuntime": {
       "node": "Error: negative input",
+      "browser": "Error: negative input",
       "swiftpm": "CalcError: negative(-1.0)",
       "react-native-ios": "Error: squareRoot: negative(-1.0)",
-      "android-arm64": "negative(-1)"
+      "react-native-android": "Error: squareRoot: negative(-1.0)",
+      "android-arm64": "negative(-1.0)"
     }
   },
-  "countUp": { "byRuntime": { "android-arm64": "123" } },
-  "counter": { "byRuntime": { "node": "2", "swiftpm": "2", "react-native-ios": "2" } },
+  "countUp": "123",
+  "counter": { "byRuntime": { "node": "2", "browser": "2", "swiftpm": "2", "react-native-ios": "2", "react-native-android": "2" } },
+  "counterStep": { "byRuntime": { "node": 5, "browser": 5, "swiftpm": 5, "react-native-ios": 5, "react-native-android": 5 } },
+  "counterCount": { "byRuntime": { "node": "7", "browser": "7", "swiftpm": "7", "react-native-ios": "7", "react-native-android": "7" } },
+  "counterReading": { "byRuntime": { "node": "7", "browser": "7", "swiftpm": "7", "react-native-ios": "7", "react-native-android": "7" } },
+  "counterStarted": { "byRuntime": { "node": "12", "browser": "12", "swiftpm": "12", "react-native-ios": "12", "react-native-android": "12" } },
+  "counterStepPast32Bits": {
+    "byRuntime": {
+      "node": "RangeError: JSCounter.step is 4294967297, not an integer from -2147483648 to 2147483647",
+      "browser": "RangeError: JSCounter.step is 4294967297, not an integer from -2147483648 to 2147483647",
+      "swiftpm": 4294967297,
+      "react-native-ios": 4294967297,
+      "react-native-android": 4294967297
+    }
+  },
+  "counterStartedPast32Bits": {
+    "byRuntime": {
+      "node": "RangeError: JSCounter: step is 4294967297, not an integer from -2147483648 to 2147483647",
+      "browser": "RangeError: JSCounter: step is 4294967297, not an integer from -2147483648 to 2147483647",
+      "swiftpm": 4294967297,
+      "react-native-ios": 4294967297,
+      "react-native-android": 4294967297
+    }
+  },
+  "madeCounter": { "byRuntime": { "node": "41", "browser": "41", "swiftpm": "41", "react-native-ios": "41", "react-native-android": "41" } },
+  "madeCounterFromNegative": { "byRuntime": { "node": null, "browser": null, "swiftpm": null, "react-native-ios": null, "react-native-android": null } },
+  "addIntArgumentPast32Bits": {
+    "byRuntime": {
+      "node": "RangeError: addInt: a is 4294967297, not an integer from -2147483648 to 2147483647",
+      "browser": "RangeError: addInt: a is 4294967297, not an integer from -2147483648 to 2147483647",
+      "swiftpm": 4294967297,
+      "react-native-ios": 4294967297,
+      "react-native-android": 4294967297
+    }
+  },
   "addIntPast32Bits": {
     "byRuntime": {
       "node": "RuntimeError: unreachable",
+      "browser": "RuntimeError: unreachable",
       "swiftpm": 2147483648,
-      "react-native-ios": 2147483648
+      "react-native-ios": 2147483648,
+      "react-native-android": 2147483648
     }
   }
 }

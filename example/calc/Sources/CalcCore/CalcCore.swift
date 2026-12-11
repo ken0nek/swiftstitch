@@ -18,6 +18,22 @@ public func addInt(_ a: Int, _ b: Int) -> Int { a + b }
 
 public func greet(_ name: String) -> String { "Hello, \(name)" }
 
+public func sum(_ values: [Int]) -> Int { values.reduce(0, +) }
+
+public func evens(_ values: [Int]) -> [Bool] { values.map { $0.isMultiple(of: 2) } }
+
+public func rowSums(_ rows: [[Int]]) -> [Int] { rows.map { $0.reduce(0, +) } }
+
+public func firstIndex(of value: Int, in values: [Int]) -> Int? { values.firstIndex(of: value) }
+
+public func successor(of value: Int?) -> Int? { value.map { $0 + 1 } }
+
+public func rounded(_ x: Double, places: Int = 2) -> Double {
+    var scale = 1.0
+    for _ in 0..<places { scale *= 10 }
+    return (x * scale).rounded() / scale
+}
+
 public func scale(_ point: Point, by factor: Double) -> Point {
     Point(x: point.x * factor, y: point.y * factor)
 }
@@ -34,12 +50,22 @@ public func squareRoot(_ x: Double) throws(CalcError) -> Double {
 }
 
 public final class Counter {
-    private var count: Int64 = 0
+    public private(set) var count: Int64
+    public var step: Int
 
-    public init() {}
+    public init(start: Int64, step: Int = 1) {
+        count = start
+        self.step = step
+    }
 
     public func increment() -> Int64 {
-        count += 1
+        count += Int64(step)
         return count
     }
 }
+
+public func makeCounter(startingAt start: Int64) -> Counter? {
+    start < 0 ? nil : Counter(start: start)
+}
+
+public func reading(of counter: Counter) -> Int64 { counter.count }

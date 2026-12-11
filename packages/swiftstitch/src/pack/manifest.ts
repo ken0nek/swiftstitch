@@ -2,6 +2,9 @@ import type { PackConfig, Target } from './config'
 
 export const PACK_RECORD_FILE = 'swiftstitch-pack.json'
 export const WASM_DIR = 'wasm'
+/** The module `emit` writes when the facade takes an integer WebAssembly would wrap; `pack` ships it when the package has one. */
+export const WASM_CHECKS_FILE = 'wasm-checks.js'
+export const BROWSER_ENTRY_FILE = 'browser.js'
 
 interface EntryPoint {
   types: string
@@ -52,9 +55,14 @@ export function composePackageJson(
   packageToJs: PackageToJsManifest,
   targets: readonly Target[],
   nitro?: NitroPackage,
+  options: { integerChecks?: boolean } = {},
 ): PackedPackageJson {
-  const browser: EntryPoint = { types: `./${WASM_DIR}/index.d.ts`, default: `./${WASM_DIR}/index.js` }
+  const browser: EntryPoint = {
+    types: `./${WASM_DIR}/index.d.ts`,
+    default: options.integerChecks ? `./${BROWSER_ENTRY_FILE}` : `./${WASM_DIR}/index.js`,
+  }
   const files = ['node.js', 'node.d.ts', `${WASM_DIR}/`, PACK_RECORD_FILE]
+  if (options.integerChecks) files.push(BROWSER_ENTRY_FILE, WASM_CHECKS_FILE)
   if (targets.includes('swiftpm')) files.push('swiftpm/')
   if (targets.includes('android')) files.push('android/')
 
@@ -134,12 +142,35 @@ export function wasmFileName(config: PackConfig, packageToJs: PackageToJsManifes
 
 // Not PackageToJS's `--default-platform node`: it writes this same body into the one `index.js`,
 // and the `browser` and `default` conditions point at that file.
-export function nodeEntrySource(): string {
-  return `import { instantiate } from './${WASM_DIR}/instantiate.js'
+export function nodeEntrySource(options: { integerChecks?: boolean } = {}): string {
+  if (!options.integerChecks) {
+    return `import { instantiate } from './${WASM_DIR}/instantiate.js'
 import { defaultNodeSetup } from './${WASM_DIR}/platforms/node.js'
 
 export async function init(options) {
   return instantiate(await defaultNodeSetup(options))
+}
+`
+  }
+  return `import { instantiate } from './${WASM_DIR}/instantiate.js'
+import { defaultNodeSetup } from './${WASM_DIR}/platforms/node.js'
+import { checkedExports } from './${WASM_CHECKS_FILE}'
+
+export async function init(options) {
+  const instance = await instantiate(await defaultNodeSetup(options))
+  return { ...instance, exports: checkedExports(instance.exports) }
+}
+`
+}
+
+/** The browser entry when the package has integer checks: PackageToJS's own entry, with its exports checked. */
+export function browserEntrySource(): string {
+  return `import { init as initWasm } from './${WASM_DIR}/index.js'
+import { checkedExports } from './${WASM_CHECKS_FILE}'
+
+export async function init(options) {
+  const instance = await initWasm(options)
+  return { ...instance, exports: checkedExports(instance.exports) }
 }
 `
 }
@@ -151,3 +182,179 @@ import type { DefaultNodeSetupOptions } from './${WASM_DIR}/platforms/node.js'
 export declare function init(options?: DefaultNodeSetupOptions): ReturnType<typeof instantiate>
 `
 }
+
+/** What the Android half of the Nitro module is built from: names from `nitro.json`, and what `pack` built for Android. */
+export interface NitroAndroidModule {
+  /** `android.cxxLibName` in `nitro.json`: the CMake library, and what `System.loadLibrary` takes. */
+  cxxLibName: string
+  /** `android.namespace` in `nitro.json`, under `com.margelo.nitro`. */
+  namespace: string[]
+  /** `cxxNamespace` in `nitro.json`, under `margelo::nitro`. */
+  cxxNamespace: string[]
+  /** The C++ sources of the package's Hybrid classes, as file names. */
+  sources: string[]
+  abis: string[]
+  /** Per ABI the same set: the Swift library first, then the Swift runtime libraries, as file names. */
+  libraries: string[]
+  minSdk: number
+}
+
+/** Where the package keeps the C++ Hybrid classes Nitro calls on Android, and where they sit in the tarball's Gradle module. */
+export const NITRO_ANDROID_SOURCE_DIR = 'android'
+export const NITRO_ANDROID_STAGED_SOURCE_DIR = 'android/src/main/cpp'
+
+function libraryName(file: string): string {
+  return file.replace(/^lib/, '').replace(/\.so$/, '')
+}
+
+export function nitroAndroidCMakeSource(module: NitroAndroidModule): string {
+  const libraries = module.libraries.map(libraryName)
+  return `cmake_minimum_required(VERSION 3.22.1)
+project(${module.cxxLibName} LANGUAGES C CXX)
+
+add_library(${module.cxxLibName} SHARED
+  src/main/cpp/cpp-adapter.cpp
+${module.sources.filter(file => file.endsWith('.cpp')).map(file => `  src/main/cpp/${file}`).join('\n')}
+)
+target_compile_features(${module.cxxLibName} PUBLIC cxx_std_20)
+
+include(\${CMAKE_CURRENT_SOURCE_DIR}/../nitrogen/generated/android/${module.cxxLibName}+autolinking.cmake)
+
+target_include_directories(${module.cxxLibName} PRIVATE src/main/cpp include)
+
+# The Swift library and the Swift runtime libraries it needs, as they were built for each ABI.
+foreach(library ${libraries.join(' ')})
+  add_library(\${library} SHARED IMPORTED)
+  set_target_properties(\${library} PROPERTIES IMPORTED_LOCATION "\${CMAKE_CURRENT_SOURCE_DIR}/\${ANDROID_ABI}/lib\${library}.so")
+endforeach()
+
+find_library(LOG_LIB log)
+# c++_shared is named, and before the Swift libraries: libswiftCore.so exports its own type information for
+# std::exception, and the library named first is the one a symbol binds to. With Swift's copy first, a
+# catch (const std::exception&) here no longer matches a std::runtime_error.
+target_link_libraries(${module.cxxLibName} \${LOG_LIB} android c++_shared ${libraries.join(' ')})
+`
+}
+
+export function nitroAndroidGradleSource(module: NitroAndroidModule): string {
+  const property = (name: string) => `rootProject.ext.has("${name}") ? rootProject.ext.get("${name}") : project.properties["${module.cxxLibName}_${name}"]`
+  return `buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "com.android.tools.build:gradle:9.3.1"
+  }
+}
+
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+apply from: "../nitrogen/generated/android/${module.cxxLibName}+autolinking.gradle"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace "com.margelo.nitro.${module.namespace.join('.')}"
+
+  ndkVersion ${property('ndkVersion')}
+  compileSdkVersion ((${property('compileSdkVersion')}) as Integer)
+
+  defaultConfig {
+    minSdkVersion ${module.minSdk}
+    targetSdkVersion ((${property('targetSdkVersion')}) as Integer)
+
+    externalNativeBuild {
+      cmake {
+        cppFlags "-frtti -fexceptions -Wall -fstack-protector-all"
+        arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+        abiFilters ${module.abis.map(abi => `"${abi}"`).join(', ')}
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
+  }
+
+  packagingOptions {
+    excludes = [
+      "META-INF",
+      "META-INF/**",
+      "**/libc++_shared.so",
+      "**/libNitroModules.so",
+      "**/libfbjni.so",
+      "**/libjsi.so",
+      "**/libreactnative.so",
+      "**/libhermes.so"
+    ]
+  }
+
+  buildFeatures {
+    prefab true
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  implementation project(":react-native-nitro-modules")
+}
+`
+}
+
+export function nitroAndroidGradlePropertiesSource(module: NitroAndroidModule): string {
+  return [`${module.cxxLibName}_compileSdkVersion=36`, `${module.cxxLibName}_targetSdkVersion=36`, `${module.cxxLibName}_ndkVersion=30.0.16248370`, ''].join('\n')
+}
+
+export function nitroAndroidAdapterSource(module: NitroAndroidModule, appleModuleName: string): string {
+  return `#include <${appleModuleName}/private/${module.cxxLibName}OnLoad.hpp>
+#include <fbjni/fbjni.h>
+#include <jni.h>
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+  return facebook::jni::initialize(vm, []() { margelo::nitro::${module.cxxNamespace.join('::')}::registerAllNatives(); });
+}
+`
+}
+
+export function nitroAndroidPackagePath(module: NitroAndroidModule): string {
+  return `android/src/main/java/com/margelo/nitro/${module.namespace.join('/')}/${module.cxxLibName}Package.kt`
+}
+
+export function nitroAndroidPackageSource(module: NitroAndroidModule): string {
+  return `package com.margelo.nitro.${module.namespace.join('.')}
+
+import com.facebook.react.BaseReactPackage
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.module.model.ReactModuleInfoProvider
+
+class ${module.cxxLibName}Package : BaseReactPackage() {
+    override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? = null
+
+    override fun getReactModuleInfoProvider(): ReactModuleInfoProvider = ReactModuleInfoProvider { HashMap() }
+
+    companion object {
+        init {
+            ${module.cxxLibName}OnLoad.initializeNative()
+        }
+    }
+}
+`
+}
+
+export const NITRO_ANDROID_MANIFEST = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+</manifest>
+`

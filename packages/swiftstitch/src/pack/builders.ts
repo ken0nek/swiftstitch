@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { accessSync, constants, statSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { androidTriple, type AndroidAbi } from './config'
 
 export function swiftVersion(versionOutput: string): string {
@@ -53,6 +54,40 @@ export function wasmBuildCommand(options: { product: string; sdk: string }): str
     '-c',
     'release',
   ]
+}
+
+function isExecutableFile(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The `wasm-opt` PackageToJS will run, found by its own rule: the file
+ * `JAVASCRIPTKIT_WASM_OPT_EXEC` names when it is executable, then `PATH`.
+ * With none, PackageToJS copies the linked module into the package as it is.
+ */
+export function findWasmOpt(
+  env: Record<string, string | undefined>,
+  isExecutable: (path: string) => boolean = isExecutableFile,
+): string | undefined {
+  const named = env.JAVASCRIPTKIT_WASM_OPT_EXEC
+  if (named && isExecutable(named)) return named
+  return (env.PATH ?? '')
+    .split(delimiter)
+    .filter(dir => dir.length > 0)
+    .map(dir => join(dir, 'wasm-opt'))
+    .find(isExecutable)
+}
+
+export function wasmOptNotice(): string {
+  return (
+    'swiftstitch pack: wasm-opt was not found, so the module ships as linked, not optimized, with its name and debug sections. ' +
+    'Install binaryen or set JAVASCRIPTKIT_WASM_OPT_EXEC=<path to wasm-opt>, and pack again.'
+  )
 }
 
 export function wasmOutputDir(packageDir: string): string {

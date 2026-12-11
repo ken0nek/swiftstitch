@@ -1,0 +1,418 @@
+{
+  "overlaps": true,
+  "overlapsNot": false,
+  "union": {
+    "start": 540,
+    "length": 120,
+    "label": "standup",
+    "tags": [
+      "team",
+      "daily",
+      "team"
+    ]
+  },
+  "unionTakesTheSecondLabel": {
+    "start": 570,
+    "length": 195,
+    "label": "review",
+    "tags": [
+      "team"
+    ]
+  },
+  "totalMinutes": 195,
+  "longest": {
+    "start": 570,
+    "length": 90,
+    "label": "review",
+    "tags": [
+      "team"
+    ]
+  },
+  "longestOfNone": null,
+  "labels": "standup, review",
+  "labelsNumbered": "1. standup / 2. free / 3. review",
+  "shifted": {
+    "start": 735,
+    "length": 45,
+    "label": null,
+    "tags": []
+  },
+  "shiftedBack": {
+    "start": 690,
+    "length": 45,
+    "label": null,
+    "tags": []
+  },
+  "span": {
+    "first": {
+      "start": 540,
+      "length": 60,
+      "label": "standup",
+      "tags": [
+        "team",
+        "daily"
+      ]
+    },
+    "last": {
+      "start": 720,
+      "length": 45,
+      "label": null,
+      "tags": []
+    },
+    "count": 3
+  },
+  "spanOfOne": {
+    "first": {
+      "start": 720,
+      "length": 45,
+      "label": null,
+      "tags": []
+    },
+    "last": null,
+    "count": 1
+  },
+  "spanOfNone": {
+    "byRuntime": {
+      "node": "Error: no slots",
+      "browser": "Error: no slots",
+      "swiftpm": "PlanningError: empty",
+      "android-arm64": "empty",
+      "react-native-ios": "Error: span: empty",
+      "react-native-android": "Error: span: empty"
+    }
+  },
+  "title": "review",
+  "titleUntitled": "untitled",
+  "titleOutOfRange": {
+    "byRuntime": {
+      "node": "Error: no slot 5",
+      "browser": "Error: no slot 5",
+      "swiftpm": "PlanningError: outOfRange(5)",
+      "android-arm64": "outOfRange(5)",
+      "react-native-ios": "Error: title: outOfRange(5)",
+      "react-native-android": "Error: title: outOfRange(5)"
+    }
+  },
+  "describe": "540+60",
+  "describeNothing": "nothing",
+  "eachStart": "540:true 720:false 570:true",
+  "eachLabel": {
+    "byRuntime": {
+      "node": "standup|untitled|review",
+      "browser": "standup|untitled|review",
+      "swiftpm": "standup|untitled|review",
+      "react-native-ios": "standup|untitled|review",
+      "react-native-android": "standup|untitled|review"
+    }
+  },
+  "repeated": 3,
+  "isFree": true,
+  "isFreeNot": false,
+  "load": 0.5,
+  "priorities": [
+    2,
+    0,
+    1
+  ],
+  "ratio": 0.25,
+  "agendaTitle": {
+    "byRuntime": {
+      "node": "untitled",
+      "browser": "untitled",
+      "swiftpm": "untitled",
+      "react-native-ios": "untitled",
+      "react-native-android": "untitled"
+    }
+  },
+  "agendaIsEmpty": {
+    "byRuntime": {
+      "node": true,
+      "browser": true,
+      "swiftpm": true,
+      "react-native-ios": true,
+      "react-native-android": true
+    }
+  },
+  "agendaAdd": {
+    "byRuntime": {
+      "node": 2,
+      "browser": 2,
+      "swiftpm": 2,
+      "react-native-ios": 2,
+      "react-native-android": 2
+    }
+  },
+  "agendaOverlap": {
+    "byRuntime": {
+      "node": "Error: overlaps standup",
+      "browser": "Error: overlaps standup",
+      "swiftpm": "PlanningError: overlap(\"standup\")",
+      "react-native-ios": "Error: Agenda.add(...): overlap(\"standup\")",
+      "react-native-android": "Error: Agenda.add(...): overlap(\"standup\")"
+    }
+  },
+  "agendaSlots": {
+    "byRuntime": {
+      "node": [
+        {
+          "start": 540,
+          "length": 60,
+          "label": "standup",
+          "tags": [
+            "team",
+            "daily"
+          ]
+        },
+        {
+          "start": 720,
+          "length": 45,
+          "label": null,
+          "tags": []
+        }
+      ],
+      "browser": [
+        {
+          "start": 540,
+          "length": 60,
+          "label": "standup",
+          "tags": [
+            "team",
+            "daily"
+          ]
+        },
+        {
+          "start": 720,
+          "length": 45,
+          "label": null,
+          "tags": []
+        }
+      ],
+      "swiftpm": [
+        {
+          "start": 540,
+          "length": 60,
+          "label": "standup",
+          "tags": [
+            "team",
+            "daily"
+          ]
+        },
+        {
+          "start": 720,
+          "length": 45,
+          "label": null,
+          "tags": []
+        }
+      ],
+      "react-native-ios": [
+        {
+          "start": 540,
+          "length": 60,
+          "label": "standup",
+          "tags": [
+            "team",
+            "daily"
+          ]
+        },
+        {
+          "start": 720,
+          "length": 45,
+          "label": null,
+          "tags": []
+        }
+      ],
+      "react-native-android": [
+        {
+          "start": 540,
+          "length": 60,
+          "label": "standup",
+          "tags": [
+            "team",
+            "daily"
+          ]
+        },
+        {
+          "start": 720,
+          "length": 45,
+          "label": null,
+          "tags": []
+        }
+      ]
+    }
+  },
+  "agendaNext": {
+    "byRuntime": {
+      "node": {
+        "start": 720,
+        "length": 45,
+        "label": null,
+        "tags": []
+      },
+      "browser": {
+        "start": 720,
+        "length": 45,
+        "label": null,
+        "tags": []
+      },
+      "swiftpm": {
+        "start": 720,
+        "length": 45,
+        "label": null,
+        "tags": []
+      },
+      "react-native-ios": {
+        "start": 720,
+        "length": 45,
+        "label": null,
+        "tags": []
+      },
+      "react-native-android": {
+        "start": 720,
+        "length": 45,
+        "label": null,
+        "tags": []
+      }
+    }
+  },
+  "agendaNextNone": {
+    "byRuntime": {
+      "node": null,
+      "browser": null,
+      "swiftpm": null,
+      "react-native-ios": null,
+      "react-native-android": null
+    }
+  },
+  "agendaEach": {
+    "byRuntime": {
+      "node": "540:true 720:false",
+      "browser": "540:true 720:false",
+      "swiftpm": "540:true 720:false",
+      "react-native-ios": "540:true 720:false",
+      "react-native-android": "540:true 720:false"
+    }
+  },
+  "agendaRetitled": {
+    "byRuntime": {
+      "node": "Monday",
+      "browser": "Monday",
+      "swiftpm": "Monday",
+      "react-native-ios": "Monday",
+      "react-native-android": "Monday"
+    }
+  },
+  "weekName": {
+    "byRuntime": {
+      "node": "sprint",
+      "browser": "sprint",
+      "swiftpm": "sprint",
+      "react-native-ios": "sprint",
+      "react-native-android": "sprint"
+    }
+  },
+  "weekPlanned": {
+    "byRuntime": {
+      "node": 0,
+      "browser": 0,
+      "swiftpm": 0,
+      "react-native-ios": 0,
+      "react-native-android": 0
+    }
+  },
+  "weekPlannedAfter": {
+    "byRuntime": {
+      "node": 2,
+      "browser": 2,
+      "swiftpm": 2,
+      "react-native-ios": 2,
+      "react-native-android": 2
+    }
+  },
+  "weekAgenda": {
+    "byRuntime": {
+      "node": "Tuesday",
+      "browser": "Tuesday",
+      "swiftpm": "Tuesday",
+      "react-native-ios": "Tuesday",
+      "react-native-android": "Tuesday"
+    }
+  },
+  "weekAgendaMissing": {
+    "byRuntime": {
+      "node": null,
+      "browser": null,
+      "swiftpm": null,
+      "react-native-ios": null,
+      "react-native-android": null
+    }
+  },
+  "weekAgendas": {
+    "byRuntime": {
+      "node": [
+        "Monday",
+        "Tuesday"
+      ],
+      "browser": [
+        "Monday",
+        "Tuesday"
+      ],
+      "swiftpm": [
+        "Monday",
+        "Tuesday"
+      ],
+      "react-native-ios": [
+        "Monday",
+        "Tuesday"
+      ],
+      "react-native-android": [
+        "Monday",
+        "Tuesday"
+      ]
+    }
+  },
+  "busiest": {
+    "byRuntime": {
+      "node": "Monday",
+      "browser": "Monday",
+      "swiftpm": "Monday",
+      "react-native-ios": "Monday",
+      "react-native-android": "Monday"
+    }
+  },
+  "shortWeekPastItsEnd": {
+    "byRuntime": {
+      "node": null,
+      "browser": null,
+      "swiftpm": null,
+      "react-native-ios": null,
+      "react-native-android": null
+    }
+  },
+  "busiestOfNone": {
+    "byRuntime": {
+      "node": null,
+      "browser": null,
+      "swiftpm": null,
+      "react-native-ios": null,
+      "react-native-android": null
+    }
+  },
+  "budgetCapacity": {
+    "byRuntime": {
+      "node": 390,
+      "browser": 390,
+      "swiftpm": 390,
+      "react-native-ios": 390,
+      "react-native-android": 390
+    }
+  },
+  "budgetSpent": {
+    "byRuntime": {
+      "node": 0.5,
+      "browser": 0.5,
+      "swiftpm": 0.5,
+      "react-native-ios": 0.5,
+      "react-native-android": 0.5
+    }
+  }
+}

@@ -3,12 +3,14 @@ import {
   androidBuildCommand,
   androidScratchPath,
   derivedSdkId,
+  findWasmOpt,
   installedSdks,
   neededLibraries,
   nitrogenCommand,
   swiftSdkId,
   swiftVersion,
   wasmBuildCommand,
+  wasmOptNotice,
   wasmOutputDir,
 } from '../src/pack/builders'
 
@@ -128,4 +130,26 @@ test('runs nitrogen with node, quiet unless something is wrong', () => {
     '--log-level',
     'warning',
   ])
+})
+
+test('finds the wasm-opt PackageToJS will run, by its rule: the named file when it is executable, then PATH', () => {
+  const executables = new Set(['/opt/binaryen/bin/wasm-opt', '/usr/local/bin/wasm-opt'])
+  const isExecutable = (path: string) => executables.has(path)
+
+  expect(findWasmOpt({ JAVASCRIPTKIT_WASM_OPT_EXEC: '/opt/binaryen/bin/wasm-opt', PATH: '/usr/local/bin' }, isExecutable)).toBe(
+    '/opt/binaryen/bin/wasm-opt',
+  )
+  expect(findWasmOpt({ JAVASCRIPTKIT_WASM_OPT_EXEC: '/nowhere/wasm-opt', PATH: '/usr/bin:/usr/local/bin' }, isExecutable)).toBe(
+    '/usr/local/bin/wasm-opt',
+  )
+  expect(findWasmOpt({ PATH: '/usr/bin:/bin' }, isExecutable)).toBeUndefined()
+  expect(findWasmOpt({}, isExecutable)).toBeUndefined()
+})
+
+test('the notice for a module that was not optimized says what it still holds and how to change that', () => {
+  const notice = wasmOptNotice()
+  expect(notice).toStartWith('swiftstitch pack: ')
+  expect(notice).toContain('wasm-opt')
+  expect(notice).toContain('JAVASCRIPTKIT_WASM_OPT_EXEC')
+  expect(notice.split('\n')).toHaveLength(1)
 })

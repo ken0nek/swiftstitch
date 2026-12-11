@@ -60,7 +60,7 @@ afterEach(async () => {
 })
 
 test('stages the Wasm output under wasm/ with a Node entry beside it', async () => {
-  await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3' })
+  await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
 
   expect(await readFile(join(stageDir, 'wasm/CalcWasm.wasm'), 'utf8')).toBe('wasm-bytes')
   expect(existsSync(join(stageDir, 'wasm/platforms/node.js'))).toBe(true)
@@ -75,7 +75,7 @@ test('stages the Wasm output under wasm/ with a Node entry beside it', async () 
 })
 
 test('wasm alone carries no Swift sources', async () => {
-  await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3' })
+  await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
   expect(existsSync(join(stageDir, 'Package.swift'))).toBe(false)
   expect(existsSync(join(stageDir, 'swiftpm'))).toBe(false)
 })
@@ -88,6 +88,7 @@ test('swiftpm adds the manifest and sources in a directory named after the packa
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
   })
 
   expect(existsSync(join(stageDir, 'swiftpm/calc/Package.swift'))).toBe(true)
@@ -111,6 +112,7 @@ test('nitro stages the hand-written files and the Swift package React Native rea
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
     nitro,
   })
 
@@ -134,6 +136,7 @@ test('nitro without one of its hand-written files names the file', async () => {
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
     nitro,
   })
   await expect(assemble).rejects.toThrow(/specs/)
@@ -154,6 +157,7 @@ test('android adds each ABI directory and the compiler-written header', async ()
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
     android: [{ abi: 'arm64-v8a', libraries: [lib, runtime], header }],
   })
 
@@ -170,12 +174,13 @@ test('records what was packed, with sizes, for verify to read', async () => {
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
   })
 
   const record = JSON.parse(await readFile(join(stageDir, 'swiftstitch-pack.json'), 'utf8'))
   expect(record.name).toBe('calc')
   expect(record.toolchain).toBe('swift 6.4.3')
-  expect(record.targets.wasm).toEqual({ product: 'CalcWasm', file: 'wasm/CalcWasm.wasm', bytes: 10 })
+  expect(record.targets.wasm).toMatchObject({ product: 'CalcWasm', file: 'wasm/CalcWasm.wasm', bytes: 10 })
   expect(record.targets.swiftpm).toEqual({ product: 'CalcCore', dir: 'swiftpm/calc' })
   expect('android' in record.targets).toBe(false)
 })
@@ -199,9 +204,134 @@ test('android ships the C++ headers the config names beside the compiler-written
     wasmOutputDir,
     stageDir,
     toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
     android: [{ abi: 'arm64-v8a', libraries: [lib], header }],
   })
 
   expect(existsSync(join(stageDir, 'android/include/CalcCxxSupport.h'))).toBe(true)
   expect(existsSync(join(stageDir, 'android/include/CalcCxx-Swift.h'))).toBe(true)
+})
+
+test('the record says how large the module is, compressed too, and whether wasm-opt ran on it', async () => {
+  const without = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
+  expect(without.targets.wasm.bytes).toBe('wasm-bytes'.length)
+  expect(without.targets.wasm.brotli.quality).toBe(11)
+  expect(without.targets.wasm.brotli.bytes).toBeGreaterThan(0)
+  expect(without.targets.wasm.wasmOpt).toBeNull()
+
+  const withIt = await assemblePackage({
+    config,
+    targets: ['wasm'],
+    packageDir,
+    wasmOutputDir,
+    stageDir,
+    toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
+    wasmOpt: 'wasm-opt version 132 (version_132)',
+  })
+  expect(withIt.targets.wasm.wasmOpt).toBe('wasm-opt version 132 (version_132)')
+  const written = JSON.parse(await readFile(join(stageDir, 'swiftstitch-pack.json'), 'utf8'))
+  expect(written.targets.wasm).toEqual(withIt.targets.wasm)
+})
+
+test('a wasm-checks.js in the package is shipped, and both entries apply it', async () => {
+  await write(join(packageDir, 'wasm-checks.js'), 'export function checkedExports(exports) { return exports }')
+  const record = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
+
+  expect(record.targets.wasm.integerChecks).toBe(true)
+  expect(await readFile(join(stageDir, 'wasm-checks.js'), 'utf8')).toContain('checkedExports')
+  expect(await readFile(join(stageDir, 'node.js'), 'utf8')).toContain("from './wasm-checks.js'")
+  expect(await readFile(join(stageDir, 'browser.js'), 'utf8')).toContain("from './wasm-checks.js'")
+  const manifest = JSON.parse(await readFile(join(stageDir, 'package.json'), 'utf8'))
+  expect(manifest.exports['.'].browser.default).toBe('./browser.js')
+})
+
+test('without one the browser entry is the one PackageToJS wrote', async () => {
+  const record = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
+  expect(record.targets.wasm.integerChecks).toBe(false)
+  expect(existsSync(join(stageDir, 'browser.js'))).toBe(false)
+  const manifest = JSON.parse(await readFile(join(stageDir, 'package.json'), 'utf8'))
+  expect(manifest.exports['.'].browser.default).toBe('./wasm/index.js')
+})
+
+test('the record names the Swift SDK the module was built with', async () => {
+  const record = await assemblePackage({
+    config,
+    targets: ['wasm'],
+    packageDir,
+    wasmOutputDir,
+    stageDir,
+    toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm-embedded',
+  })
+  expect(record.targets.wasm.sdk).toBe('swift-6.4.3-RELEASE_wasm-embedded')
+  const written = JSON.parse(await readFile(join(stageDir, 'swiftstitch-pack.json'), 'utf8'))
+  expect(written.targets.wasm.sdk).toBe('swift-6.4.3-RELEASE_wasm-embedded')
+})
+
+test("with both the Nitro and the Android target the tarball's android/ is a Gradle module around the package's C++ classes", async () => {
+  await write(join(packageDir, 'nitro.json'), '{"apple":{"moduleName":"NitroCalc"}}')
+  await write(join(packageDir, 'specs/Calc.nitro.ts'), 'export declare class Calc {}')
+  await write(join(packageDir, 'apple/HybridCalc.swift'), 'final class HybridCalc {}')
+  await write(join(packageDir, 'react-native.js'), 'export async function init() {}')
+  await write(join(packageDir, 'android/HybridCalc.hpp'), '// hpp')
+  await write(join(packageDir, 'android/HybridCalc.cpp'), '// cpp')
+  const lib = join(root, 'libCalcCxx.so')
+  const runtime = join(root, 'libswiftCore.so')
+  const header = join(root, 'CalcCxx-Swift.h')
+  await write(lib, 'so')
+  await write(runtime, 'runtime')
+  await write(header, '// header')
+  await write(join(root, 'toolchain/swiftToCxx/_SwiftCxxInteroperability.h'), '// shim')
+  await write(join(root, 'toolchain/swiftToCxx/experimental-interoperability-version.json'), '6')
+
+  const record = await assemblePackage({
+    config,
+    targets: ['wasm', 'swiftpm', 'android', 'nitro'],
+    packageDir,
+    wasmOutputDir,
+    stageDir,
+    toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
+    nitro,
+    android: [{ abi: 'arm64-v8a', libraries: [lib, runtime], header }],
+    nitroAndroid: { cxxLibName: 'NitroCalc', namespace: ['calc'], cxxNamespace: ['calc'], swiftToCxxDir: join(root, 'toolchain/swiftToCxx') },
+  })
+
+  for (const file of [
+    'android/build.gradle',
+    'android/CMakeLists.txt',
+    'android/gradle.properties',
+    'android/src/main/AndroidManifest.xml',
+    'android/src/main/cpp/cpp-adapter.cpp',
+    'android/src/main/cpp/HybridCalc.hpp',
+    'android/src/main/cpp/HybridCalc.cpp',
+    'android/src/main/java/com/margelo/nitro/calc/NitroCalcPackage.kt',
+    'android/include/swiftToCxx/_SwiftCxxInteroperability.h',
+    'android/arm64-v8a/libCalcCxx.so',
+  ]) {
+    expect(existsSync(join(stageDir, file))).toBe(true)
+  }
+  expect(existsSync(join(stageDir, 'android/include/swiftToCxx/experimental-interoperability-version.json'))).toBe(false)
+  expect(await readFile(join(stageDir, 'android/CMakeLists.txt'), 'utf8')).toContain('foreach(library CalcCxx swiftCore)')
+  expect(record.targets.nitro?.android).toEqual({ cxxLibName: 'NitroCalc', namespace: 'com.margelo.nitro.calc' })
+})
+
+test('without the names of an Android half the Nitro target stays as it was', async () => {
+  await write(join(packageDir, 'nitro.json'), '{"apple":{"moduleName":"NitroCalc"}}')
+  await write(join(packageDir, 'specs/Calc.nitro.ts'), 'export declare class Calc {}')
+  await write(join(packageDir, 'apple/HybridCalc.swift'), 'final class HybridCalc {}')
+  await write(join(packageDir, 'react-native.js'), 'export async function init() {}')
+  const record = await assemblePackage({
+    config,
+    targets: ['wasm', 'swiftpm', 'nitro'],
+    packageDir,
+    wasmOutputDir,
+    stageDir,
+    toolchain: 'swift 6.4.3',
+    wasmSdk: 'swift-6.4.3-RELEASE_wasm',
+    nitro,
+  })
+  expect(record.targets.nitro?.android).toBeUndefined()
+  expect(existsSync(join(stageDir, 'android'))).toBe(false)
 })

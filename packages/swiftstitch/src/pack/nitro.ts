@@ -51,3 +51,23 @@ export async function runNitrogen(stageDir: string, nitrogen: Nitrogen): Promise
     await rm(modules, { recursive: true, force: true })
   }
 }
+
+/** The names the Android half of the module is built under, from `nitro.json`. */
+export async function readAndroidNames(packageDir: string): Promise<{ cxxLibName: string; namespace: string[]; cxxNamespace: string[] }> {
+  const path = join(packageDir, 'nitro.json')
+  const config = JSON.parse(await readFile(path, 'utf8')) as {
+    cxxNamespace?: unknown
+    android?: { cxxLibName?: unknown; namespace?: unknown }
+  }
+  const names = (value: unknown, field: string): string[] => {
+    if (!Array.isArray(value) || value.length === 0 || !value.every(name => typeof name === 'string' && name.length > 0)) {
+      throw new Error(`${path}: ${field} must list at least one name`)
+    }
+    return value
+  }
+  const cxxLibName = config.android?.cxxLibName
+  if (typeof cxxLibName !== 'string' || cxxLibName.length === 0) {
+    throw new Error(`${path}: android.cxxLibName must be a non-empty string`)
+  }
+  return { cxxLibName, namespace: names(config.android?.namespace, 'android.namespace'), cxxNamespace: names(config.cxxNamespace, 'cxxNamespace') }
+}

@@ -1,0 +1,4 @@
+import JavaScriptEventLoop
+import PlanningWeb
+
+JavaScriptEventLoop.installGlobalExecutor()

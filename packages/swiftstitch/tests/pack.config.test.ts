@@ -60,3 +60,15 @@ test('android can name the C++ header directories its Swift header depends on', 
   expect(parseConfig({ ...base, android }).android?.include).toEqual(['Sources/CalcCxxSupport/include'])
   expect(() => parseConfig({ ...base, android: { ...android, include: 'Sources' } })).toThrow(/android\.include/)
 })
+
+test('the emit block names the facade and the core, and its type prefix defaults to none', () => {
+  const base = { name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' } }
+  expect(parseConfig({ ...base, emit: { facade: 'CalcJS', core: 'CalcCore', typePrefix: 'JS' } }).emit).toEqual({
+    facade: 'CalcJS',
+    core: 'CalcCore',
+    typePrefix: 'JS',
+  })
+  expect(parseConfig({ ...base, emit: { facade: 'CalcJS', core: 'CalcCore' } }).emit?.typePrefix).toBe('')
+  expect(() => parseConfig({ ...base, emit: { facade: 'CalcJS' } })).toThrow(/emit.core/)
+  expect(parseConfig(base).emit).toBeUndefined()
+})

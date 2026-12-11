@@ -1,0 +1,41 @@
+buildscript {
+    ext {
+        buildToolsVersion = "37.0.0"
+        minSdkVersion = 28
+        compileSdkVersion = 37
+        targetSdkVersion = 37
+        ndkVersion = "30.0.16248370"
+        kotlinVersion = "2.3.21"
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools.build:gradle")
+        classpath("com.facebook.react:react-native-gradle-plugin")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+apply plugin: "com.facebook.react.rootproject"
+
+// react-native-nitro-modules at this nightly compiles React Native's headers, which include folly, and sets none
+// of the definitions folly needs there ('folly/folly-config.h' file not found). nitrogen's own CMake for a module
+// sets them; these are the same ones, from ReactAndroid/cmake-utils/folly-flags.cmake.
+subprojects { project ->
+    if (project.name == "react-native-nitro-modules") {
+        project.plugins.withId("com.android.library") {
+            project.android.defaultConfig.externalNativeBuild.cmake.cppFlags(
+                "-DFOLLY_NO_CONFIG=1",
+                "-DFOLLY_HAVE_CLOCK_GETTIME=1",
+                "-DFOLLY_USE_LIBCPP=1",
+                "-DFOLLY_CFG_NO_COROUTINES=1",
+                "-DFOLLY_MOBILE=1",
+                "-DFOLLY_HAVE_RECVMMSG=1",
+                "-DFOLLY_HAVE_PTHREAD=1",
+                "-DFOLLY_HAVE_XSI_STRERROR_R=1"
+            )
+        }
+    }
+}

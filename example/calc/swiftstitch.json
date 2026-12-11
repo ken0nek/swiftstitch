@@ -9,5 +9,6 @@
     "minSdk": 28,
     "include": ["Sources/CalcCxxSupport/include"]
   },
-  "nitro": { "target": "CalcCore" }
+  "nitro": { "target": "CalcCore" },
+  "emit": { "facade": "CalcJS", "core": "CalcCore", "typePrefix": "JS" }
 }

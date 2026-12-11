@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
+import { runEmit } from './emit'
 import { runPack } from './pack'
 import { formatResults, runVerify, verified } from './verify'
 
 const usage = `usage: swiftstitch pack [--package-dir <dir>] [--out <dir>] [--wasm-sdk <id>] [--android-sdk <id>] [--experimental]
-       swiftstitch verify <tarball> [--package-dir <dir>] [--device <adb serial>]
-                          [--simulator <udid> --react-native-app <dir>] [--keep] [--experimental]`
+       swiftstitch verify <tarball> [--package-dir <dir>] [--device <adb serial>] [--simulator <udid>]
+                          [--react-native-app <dir>] [--keep] [--experimental]
+       swiftstitch emit [--package-dir <dir>] --experimental`
 
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv
@@ -13,6 +15,8 @@ async function main(argv: string[]): Promise<void> {
       return pack(rest)
     case 'verify':
       return verify(rest)
+    case 'emit':
+      return emit(rest)
     default:
       console.error(usage)
       process.exit(1)
@@ -105,6 +109,27 @@ async function verify(rest: string[]): Promise<void> {
   const results = await runVerify({ tarball, packageDir, experimental, device, simulator, reactNativeApp, keep })
   console.log(formatResults(results))
   if (!verified(results)) process.exit(1)
+}
+
+async function emit(rest: string[]): Promise<void> {
+  let packageDir = process.cwd()
+  let experimental = experimentalByDefault()
+
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]
+    switch (arg) {
+      case '--package-dir':
+        packageDir = rest[++i]
+        break
+      case '--experimental':
+        experimental = true
+        break
+      default:
+        unknownArgument(arg)
+    }
+  }
+
+  for (const path of await runEmit({ packageDir, experimental })) console.log(path)
 }
 
 if (import.meta.main) {

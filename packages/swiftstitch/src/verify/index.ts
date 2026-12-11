@@ -7,9 +7,10 @@ import type { PackRecord } from '../pack/assemble'
 import { androidTriple, type AndroidAbi } from '../pack/config'
 import { PACK_RECORD_FILE } from '../pack/manifest'
 import { capture } from '../run'
+import { BROWSER_RUNTIME, NO_BROWSER_NOTE, findBrowser, runBrowserConsumer } from './browser'
 import { compareResults, passed, type CaseResult, type ExpectedTable, type Runtime } from './compare'
 import { macOSFloor, nodeRunnerSource, parseReport, swiftpmManifestSource, swiftpmRunCommand } from './consumers'
-import { REACT_NATIVE_RUNTIME, runReactNativeConsumer } from './reactNative'
+import { REACT_NATIVE_ANDROID_RUNTIME, REACT_NATIVE_RUNTIME, runReactNativeAndroidConsumer, runReactNativeConsumer } from './reactNative'
 
 export interface VerifyOptions {
   tarball: string
@@ -73,10 +74,16 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
       return { runtime, status: passed(cases) ? 'ok' : 'failed', cases }
     }
 
+    await cp(join(casesDir, 'cases.mjs'), join(nodeDir, 'cases.mjs'))
     await settle(results, 'node', async () => {
-      await cp(join(casesDir, 'cases.mjs'), join(nodeDir, 'cases.mjs'))
       await writeFile(join(nodeDir, 'run.mjs'), nodeRunnerSource(packageName))
       return judge('node', parseReport(await capture(['node', 'run.mjs'], { cwd: nodeDir })))
+    })
+
+    await settle(results, BROWSER_RUNTIME, async () => {
+      const browser = findBrowser(process.env)
+      if (!browser) return { runtime: BROWSER_RUNTIME, status: 'skipped', note: NO_BROWSER_NOTE }
+      return judge(BROWSER_RUNTIME, await runBrowserConsumer({ consumerDir: nodeDir, packageName, browser }))
     })
 
     const swiftpm = record.targets.swiftpm
@@ -153,6 +160,34 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
         )
       }
     }
+    if (record.targets.nitro?.android && record.targets.android) {
+      const abis = Object.keys(record.targets.android.abis)
+      if (!options.experimental) {
+        results.push({ runtime: REACT_NATIVE_ANDROID_RUNTIME, status: 'skipped', note: 'experimental: pass --experimental to check it' })
+      } else if (!options.device || !options.reactNativeApp) {
+        results.push({
+          runtime: REACT_NATIVE_ANDROID_RUNTIME,
+          status: 'skipped',
+          note: 'pass --device <serial> and --react-native-app <dir> to build and run it',
+        })
+      } else {
+        const { device, reactNativeApp } = options
+        await settle(results, REACT_NATIVE_ANDROID_RUNTIME, async () =>
+          judge(
+            REACT_NATIVE_ANDROID_RUNTIME,
+            await runReactNativeAndroidConsumer({
+              tarball,
+              appDir: resolve(reactNativeApp),
+              casesFile: join(casesDir, 'cases.mjs'),
+              packageName,
+              device,
+              abis,
+              workDir: join(root, REACT_NATIVE_ANDROID_RUNTIME),
+            }),
+          ),
+        )
+      }
+    }
     return results
   } finally {
     if (options.keep) console.log(`swiftstitch verify: consumers kept in ${root}`)
@@ -188,6 +223,7 @@ async function runAndroidConsumer(options: {
       '-L',
       libDir,
       `-l${android.product}`,
+      ...swiftRuntimeLinkFlags(android.abis[options.abi].map(library => library.file)),
       '-o',
       executable,
     ],
@@ -208,6 +244,14 @@ async function runAndroidConsumer(options: {
   } finally {
     await capture([...adb, 'shell', `rm -rf ${remote}`], { cwd: options.workDir })
   }
+}
+
+/**
+ * A C++ caller that holds a `swift::Array` or a `swift::Optional` references
+ * the Swift standard library itself, so it links the packed copy too.
+ */
+export function swiftRuntimeLinkFlags(packedLibraries: readonly string[]): string[] {
+  return packedLibraries.includes('libswiftCore.so') ? ['-lswiftCore'] : []
 }
 
 const RUNTIME_WIDTH = 16
