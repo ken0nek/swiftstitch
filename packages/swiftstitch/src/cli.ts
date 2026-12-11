@@ -1,42 +1,110 @@
 #!/usr/bin/env bun
-import { runBuild } from './build'
+import { runPack } from './pack'
+import { formatResults, runVerify, verified } from './verify'
 
-const usage =
-  'usage: swiftstitch build [--module-dir <dir>] [--input-bin <path>] [--embedded-bin <path>]'
+const usage = `usage: swiftstitch pack [--package-dir <dir>] [--out <dir>] [--wasm-sdk <id>] [--android-sdk <id>] [--experimental]
+       swiftstitch verify <tarball> [--package-dir <dir>] [--device <adb serial>]
+                          [--simulator <udid> --react-native-app <dir>] [--keep] [--experimental]`
 
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv
-  if (command !== 'build') {
-    console.error(usage)
-    process.exit(1)
+  switch (command) {
+    case 'pack':
+      return pack(rest)
+    case 'verify':
+      return verify(rest)
+    default:
+      console.error(usage)
+      process.exit(1)
   }
+}
 
-  let moduleDir = process.cwd()
-  let inputBin: string | undefined
-  let embeddedBin: string | undefined
+function experimentalByDefault(): boolean {
+  return process.env.SWIFTSTITCH_EXPERIMENTAL === '1'
+}
+
+function unknownArgument(arg: string): never {
+  console.error(`swiftstitch: unknown argument \`${arg}\`\n${usage}`)
+  process.exit(1)
+}
+
+async function pack(rest: string[]): Promise<void> {
+  let packageDir = process.cwd()
+  let outDir = process.cwd()
+  let experimental = experimentalByDefault()
+  let wasmSdk: string | undefined
+  let androidSdk: string | undefined
 
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]
     switch (arg) {
-      case '--module-dir':
-        moduleDir = rest[++i]
+      case '--package-dir':
+        packageDir = rest[++i]
         break
-      case '--input-bin':
-        inputBin = rest[++i]
+      case '--out':
+        outDir = rest[++i]
         break
-      case '--embedded-bin':
-        embeddedBin = rest[++i]
+      case '--wasm-sdk':
+        wasmSdk = rest[++i]
+        break
+      case '--android-sdk':
+        androidSdk = rest[++i]
+        break
+      case '--experimental':
+        experimental = true
         break
       default:
-        console.error(`swiftstitch: unknown argument \`${arg}\`\n${usage}`)
-        process.exit(1)
+        unknownArgument(arg)
     }
   }
 
-  // `hasSwiftSources` is ignored. `runBuild` recomputes it from
-  // `moduleDir`'s nitro.json. It's only present here to satisfy
-  // `BuildOptions`, which is `PlanContext` verbatim.
-  await runBuild({ hasSwiftSources: false, moduleDir, inputBin, embeddedBin })
+  const { tarball } = await runPack({ packageDir, outDir, experimental, wasmSdk, androidSdk })
+  console.log(tarball)
+}
+
+async function verify(rest: string[]): Promise<void> {
+  let tarball: string | undefined
+  let packageDir = process.cwd()
+  let experimental = experimentalByDefault()
+  let device: string | undefined
+  let simulator: string | undefined
+  let reactNativeApp: string | undefined
+  let keep = false
+
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]
+    switch (arg) {
+      case '--package-dir':
+        packageDir = rest[++i]
+        break
+      case '--device':
+        device = rest[++i]
+        break
+      case '--simulator':
+        simulator = rest[++i]
+        break
+      case '--react-native-app':
+        reactNativeApp = rest[++i]
+        break
+      case '--keep':
+        keep = true
+        break
+      case '--experimental':
+        experimental = true
+        break
+      default:
+        if (arg.startsWith('--') || tarball !== undefined) unknownArgument(arg)
+        tarball = arg
+    }
+  }
+  if (tarball === undefined) {
+    console.error(usage)
+    process.exit(1)
+  }
+
+  const results = await runVerify({ tarball, packageDir, experimental, device, simulator, reactNativeApp, keep })
+  console.log(formatResults(results))
+  if (!verified(results)) process.exit(1)
 }
 
 if (import.meta.main) {

@@ -1,0 +1,59 @@
+import { basename } from 'node:path'
+
+export function nodeRunnerSource(packageName: string): string {
+  return `import { init } from '${packageName}'
+import { run } from './cases.mjs'
+
+const { exports } = await init()
+const results = await run(exports)
+console.log(JSON.stringify(results, (_key, value) => (typeof value === 'bigint' ? value.toString() : value)))
+`
+}
+
+export function swiftpmManifestSource(options: {
+  toolsVersion: string
+  installedPackageDir: string
+  product: string
+  /** The package's own floor; a consumer with a lower one cannot depend on it. */
+  macOSFloor?: string
+}): string {
+  // SwiftPM names a path dependency after its directory, not after the `name:` in its manifest.
+  const identity = basename(options.installedPackageDir)
+  const platforms = options.macOSFloor ? `\n    platforms: [.macOS("${options.macOSFloor}")],` : ''
+  return `// swift-tools-version:${options.toolsVersion}
+import PackageDescription
+
+let package = Package(
+    name: "Consumer",${platforms}
+    dependencies: [.package(path: "${options.installedPackageDir}")],
+    targets: [
+        .executableTarget(
+            name: "Consumer",
+            dependencies: [.product(name: "${options.product}", package: "${identity}")]
+        )
+    ]
+)
+`
+}
+
+export function swiftpmRunCommand(): string[] {
+  // Not `--quiet`: with it a failed build prints only "error: Build failed".
+  return ['swift', 'run', 'Consumer']
+}
+
+/** The macOS deployment floor a package declares, from `swift package dump-package`. */
+export function macOSFloor(dumpPackageOutput: string): string | undefined {
+  const manifest = JSON.parse(dumpPackageOutput) as { platforms?: { platformName: string; version: string }[] }
+  return manifest.platforms?.find(platform => platform.platformName === 'macos')?.version
+}
+
+export function parseReport(output: string): Record<string, unknown> {
+  const lastLine = output.trimEnd().split('\n').at(-1) ?? ''
+  try {
+    const report: unknown = JSON.parse(lastLine)
+    if (typeof report === 'object' && report !== null && !Array.isArray(report)) {
+      return report as Record<string, unknown>
+    }
+  } catch {}
+  throw new Error(`consumer printed no JSON object on its last line:\n${output}`)
+}

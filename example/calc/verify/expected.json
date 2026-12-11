@@ -1,0 +1,38 @@
+{
+  "add": "5",
+  "greet": {
+    "byRuntime": {
+      "node": "Hello, wörld 🌍",
+      "swiftpm": "Hello, wörld 🌍",
+      "react-native-ios": "Hello, wörld 🌍",
+      "android-arm64": "Hello, android"
+    }
+  },
+  "scale": {
+    "byRuntime": {
+      "node": { "x": 3, "y": 6 },
+      "swiftpm": { "x": 3, "y": 6 },
+      "react-native-ios": { "x": 3, "y": 6 },
+      "android-arm64": { "x": 3, "y": 6 }
+    }
+  },
+  "double": { "byRuntime": { "node": "42", "swiftpm": "42", "react-native-ios": "42", "android-arm64": "42" } },
+  "squareRoot": { "byRuntime": { "node": 3, "swiftpm": 3, "react-native-ios": 3, "android-arm64": 3 } },
+  "squareRootNegative": {
+    "byRuntime": {
+      "node": "Error: negative input",
+      "swiftpm": "CalcError: negative(-1.0)",
+      "react-native-ios": "Error: squareRoot: negative(-1.0)",
+      "android-arm64": "negative(-1)"
+    }
+  },
+  "countUp": { "byRuntime": { "android-arm64": "123" } },
+  "counter": { "byRuntime": { "node": "2", "swiftpm": "2", "react-native-ios": "2" } },
+  "addIntPast32Bits": {
+    "byRuntime": {
+      "node": "RuntimeError: unreachable",
+      "swiftpm": 2147483648,
+      "react-native-ios": 2147483648
+    }
+  }
+}

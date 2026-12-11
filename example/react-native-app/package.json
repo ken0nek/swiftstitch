@@ -1,0 +1,19 @@
+{
+  "name": "SwiftStitchConsumer",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.0",
+    "react-native": "0.89.0",
+    "react-native-nitro-modules": "1.0.0-nightly.141.gd8c0fd3b1c0d"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "21.1.2",
+    "@react-native/babel-preset": "0.89.0",
+    "@react-native/community-cli-plugin": "0.89.0",
+    "@react-native/metro-config": "0.89.0"
+  }
+}

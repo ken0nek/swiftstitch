@@ -1,0 +1,13 @@
+{
+  "name": "calc",
+  "version": "0.1.0",
+  "wasm": { "product": "CalcWasm" },
+  "swiftpm": { "product": "CalcCore" },
+  "android": {
+    "product": "CalcCxx",
+    "abis": ["arm64-v8a"],
+    "minSdk": 28,
+    "include": ["Sources/CalcCxxSupport/include"]
+  },
+  "nitro": { "target": "CalcCore" }
+}
