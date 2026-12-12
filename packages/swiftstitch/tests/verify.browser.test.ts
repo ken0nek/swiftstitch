@@ -85,7 +85,7 @@ test('a browser that SWIFTSTITCH_BROWSER names and that is not there is an error
   expect(() => findBrowser({ SWIFTSTITCH_BROWSER: '/nowhere/chrome' }, () => false)).toThrow(/SWIFTSTITCH_BROWSER/)
 })
 
-test('the browser runs headless on a profile of its own', () => {
+test('the browser runs headless, on a profile of its own, and never asks macOS for a keychain', () => {
   expect(browserCommand({ browser: '/opt/chrome', url: 'http://127.0.0.1:4100/index.html', profileDir: '/tmp/profile' })).toEqual([
     '/opt/chrome',
     '--headless=new',
@@ -93,6 +93,7 @@ test('the browser runs headless on a profile of its own', () => {
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-extensions',
+    '--use-mock-keychain',
     'http://127.0.0.1:4100/index.html',
   ])
 })

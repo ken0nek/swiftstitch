@@ -1,4 +1,3 @@
-/// A stretch of a day, in minutes from midnight.
 public struct Slot: Sendable, Equatable {
     public var start: Int32
     public var length: Int32

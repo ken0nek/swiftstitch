@@ -4,5 +4,4 @@
 #include <cstdint>
 #include <functional>
 
-// The header the Swift compiler writes for C++ cannot name a Swift closure. It can name a C++ type Swift imports.
 using Int64Callback = std::function<void(int64_t)>;

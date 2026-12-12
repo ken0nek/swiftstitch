@@ -167,3 +167,6 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+
+# SwiftPM build folders
+.build/

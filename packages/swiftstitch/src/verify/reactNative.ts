@@ -1,6 +1,7 @@
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { capture, run } from '../run'
+import { listen, readJson } from '../listen.ts'
+import { capture, run } from '../run.ts'
 
 export const REACT_NATIVE_RUNTIME = 'react-native-ios'
 export const REACT_NATIVE_ANDROID_RUNTIME = 'react-native-android'
@@ -54,7 +55,7 @@ export function appBuildCommand(options: { project: string; scheme: string; simu
     `id=${options.simulator}`,
     '-derivedDataPath',
     options.derivedData,
-    // Release builds every architecture of the simulator unless told otherwise.
+    // Without this a Release build compiles every simulator architecture.
     'ONLY_ACTIVE_ARCH=YES',
     'build',
   ]
@@ -69,7 +70,7 @@ export function simulatorCommand(simulator: string, action: string, ...args: str
 }
 
 export function gradleBuildCommand(abis: readonly string[]): string[] {
-  // Not the daemon: the project is a copy that is deleted when the row is judged.
+  // Not the daemon: it would outlive this project, a copy deleted when the row ends.
   return ['./gradlew', ':app:assembleRelease', `-PreactNativeArchitectures=${abis.join(',')}`, '--no-daemon', '--console=plain']
 }
 
@@ -77,7 +78,6 @@ export function builtApkPath(androidDir: string): string {
   return join(androidDir, 'app/build/outputs/apk/release/app-release.apk')
 }
 
-/** The application id an app's Gradle file declares. */
 export function applicationId(appBuildGradle: string): string {
   const match = appBuildGradle.match(/applicationId\s+["']([^"']+)["']/)
   if (!match) throw new Error('android/app/build.gradle declares no applicationId')
@@ -92,13 +92,11 @@ interface ConsumerApp {
   workDir: string
   appName: string
   context: { cwd: string; env: Record<string, string | undefined> }
-  /** Where the app posts what it ran. */
   port: number
   report(): Promise<Record<string, unknown>>
-  stop(): void
+  stop(): Promise<void>
 }
 
-/** A copy of the app with the tarball installed and an entry that runs the case file and posts the results. */
 async function prepareConsumerApp(options: {
   tarball: string
   appDir: string
@@ -110,22 +108,17 @@ async function prepareConsumerApp(options: {
   const built = new Set(['node_modules', 'build', 'Pods', '.gradle', '.cxx'])
   await cp(options.appDir, workDir, { recursive: true, filter: source => !built.has(basename(source)) })
 
-  // The app builds with Xcode's own toolchain, whichever one built the Wasm.
+  // Not the caller's TOOLCHAINS: it names the WebAssembly toolchain, and the app needs Xcode's own.
   const context = { cwd: workDir, env: { TOOLCHAINS: undefined } }
   await capture(['npm', 'install', '--no-audit', '--no-fund', options.tarball], context)
   const appName = (JSON.parse(await readFile(join(workDir, 'app.json'), 'utf8')) as { name: string }).name
 
   const reported = Promise.withResolvers<Report>()
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(request) {
-      reported.resolve((await request.json()) as Report)
-      return new Response('ok')
-    },
+  const server = await listen(async (request, response) => {
+    reported.resolve((await readJson(request)) as Report)
+    response.end('ok')
   })
   const port = server.port
-  if (port === undefined) throw new Error('the listener for the React Native consumer has no port')
   await cp(options.casesFile, join(workDir, 'cases.mjs'))
   await writeFile(
     join(workDir, 'index.js'),
@@ -145,17 +138,12 @@ async function prepareConsumerApp(options: {
       if (!report.results) throw new Error(`the React Native consumer failed before it had results:\n${report.error}`)
       return report.results
     },
-    stop: () => server.stop(true),
+    stop: () => server.close(),
   }
 }
 
-/**
- * Installs the tarball in a copy of the React Native app, builds it for the
- * simulator, runs the case file under Hermes and returns what it reported.
- */
 export async function runReactNativeConsumer(options: {
   tarball: string
-  /** A React Native app with an `ios/` project and no entry file; `verify` writes the entry. */
   appDir: string
   casesFile: string
   packageName: string
@@ -183,17 +171,12 @@ export async function runReactNativeConsumer(options: {
       await capture(simulatorCommand(simulator, 'uninstall', bundleId), context)
     }
   } finally {
-    app.stop()
+    await app.stop()
   }
 }
 
-/**
- * The same for Android: builds the app's release APK with Gradle, installs it
- * on the device, and lets the app reach the listener through `adb reverse`.
- */
 export async function runReactNativeAndroidConsumer(options: {
   tarball: string
-  /** A React Native app with an `android/` project and no entry file. */
   appDir: string
   casesFile: string
   packageName: string
@@ -219,6 +202,6 @@ export async function runReactNativeAndroidConsumer(options: {
       await capture(adbCommand(device, 'uninstall', id), gradle)
     }
   } finally {
-    app.stop()
+    await app.stop()
   }
 }

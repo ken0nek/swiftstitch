@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { macOSFloor, nodeRunnerSource, swiftpmManifestSource, parseReport } from '../src/verify/consumers'
+import { macOSFloor, nodeRunnerSource, parseReport, swiftPackageUnderTest, swiftpmManifestSource } from '../src/verify/consumers'
 
 test('the Node consumer imports the package by name, so exports is what resolves', () => {
   const source = nodeRunnerSource('@scope/calc')
@@ -42,4 +42,12 @@ test('a consumer report is the last line of its output', () => {
 
 test('output with no JSON object is an error that shows the output', () => {
   expect(() => parseReport('Segmentation fault\n')).toThrow(/Segmentation fault/)
+})
+
+test('the Swift consumer uses the source in the tarball, and the working copy when the tarball has none', () => {
+  const dirs = { installedDir: '/tmp/c/node_modules/calc', packageDir: '/work/calc' }
+  expect(swiftPackageUnderTest({ product: 'Calc', dir: 'swiftpm/calc' }, dirs)).toEqual({ dir: '/tmp/c/node_modules/calc/swiftpm/calc' })
+  const local = swiftPackageUnderTest({ product: 'Calc' }, dirs)
+  expect(local.dir).toBe('/work/calc')
+  expect(local.notice).toMatch(/^swiftstitch verify: .*no Swift source.*\/work\/calc/)
 })

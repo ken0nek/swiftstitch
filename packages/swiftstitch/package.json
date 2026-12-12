@@ -1,18 +1,18 @@
 {
   "name": "swiftstitch",
-  "version": "0.2.0",
-  "description": "Pack a Swift package into one npm package for Node, browsers and SwiftPM, and verify it on every runtime it claims.",
+  "version": "0.3.0",
+  "description": "Pack a Swift package into one npm package for Node and browsers, then install it and check its results there against the same Swift running natively.",
   "keywords": [
     "swift",
     "webassembly",
     "wasm",
+    "swiftwasm",
     "javascriptkit",
     "bridgejs",
     "swiftpm",
     "react-native",
     "nitro",
-    "android",
-    "npm"
+    "android"
   ],
   "license": "MIT",
   "author": "Ken Tominaga",
@@ -24,30 +24,34 @@
     "directory": "packages/swiftstitch"
   },
   "type": "module",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "bin": {
-    "swiftstitch": "./src/cli.ts"
+    "swiftstitch": "./dist/cli.js"
   },
   "files": [
-    "src/",
-    "RUNBOOK.md"
+    "dist/",
+    "RUNBOOK.md",
+    "skills/"
   ],
   "engines": {
-    "bun": ">=1.4.0",
-    "node": ">=26"
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "tag": "next"
   },
   "scripts": {
+    "build": "rm -rf dist && bun build src/cli.ts --outdir dist --target=node --format=esm --packages=external --banner='#!/usr/bin/env node' && bun build src/index.ts --outdir dist --target=node --format=esm --packages=external && tsc -p tsconfig.build.json",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "prepack": "cp ../../README.md ../../LICENSE .",
+    "prepack": "bun run build && cp ../../README.md ../../LICENSE .",
     "postpack": "rm README.md LICENSE"
   },
   "dependencies": {
     "nitrogen": "1.0.0-nightly.141.gd8c0fd3b1c0d"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^5.6.0"
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   }
 }

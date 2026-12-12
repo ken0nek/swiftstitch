@@ -38,17 +38,24 @@ test('android is skipped, with the flag named, unless experimental', () => {
 })
 
 test('the nitro target names the core target its Hybrid classes import', () => {
-  const config = parseConfig({ ...base, swiftpm: { product: 'CalcCore' }, nitro: { target: 'CalcCore' } })
+  const config = parseConfig({ ...base, swiftpm: { product: 'CalcCore', source: true }, nitro: { target: 'CalcCore' } })
   expect(config.nitro).toEqual({ target: 'CalcCore' })
-  expect(() => parseConfig({ ...base, swiftpm: { product: 'CalcCore' }, nitro: {} })).toThrow(/nitro\.target/)
+  expect(() => parseConfig({ ...base, swiftpm: { product: 'CalcCore', source: true }, nitro: {} })).toThrow(/nitro\.target/)
 })
 
-test('nitro needs the swiftpm target, which is what ships the core sources', () => {
+test('the Swift source stays out of the package unless the config says true', () => {
+  expect(parseConfig({ ...base, swiftpm: { product: 'CalcCore' } }).swiftpm).toEqual({ product: 'CalcCore', source: false })
+  expect(parseConfig({ ...base, swiftpm: { product: 'CalcCore', source: true } }).swiftpm?.source).toBe(true)
+  expect(() => parseConfig({ ...base, swiftpm: { product: 'CalcCore', source: 'yes' } })).toThrow('swiftpm.source must be true or false')
+})
+
+test('nitro needs the swiftpm target with its source, which the app compiles', () => {
   expect(() => parseConfig({ ...base, nitro: { target: 'CalcCore' } })).toThrow(/swiftpm/)
+  expect(() => parseConfig({ ...base, swiftpm: { product: 'CalcCore' }, nitro: { target: 'CalcCore' } })).toThrow(/swiftpm.*"source": true/)
 })
 
 test('nitro is skipped, with the flag named, unless experimental', () => {
-  const config = parseConfig({ ...base, swiftpm: { product: 'CalcCore' }, nitro: { target: 'CalcCore' } })
+  const config = parseConfig({ ...base, swiftpm: { product: 'CalcCore', source: true }, nitro: { target: 'CalcCore' } })
   const stable = selectTargets(config, { experimental: false })
   expect(stable.targets).toEqual(['wasm', 'swiftpm'])
   expect(stable.skipped).toEqual([{ target: 'nitro', reason: expect.stringContaining('--experimental') }])
@@ -71,4 +78,10 @@ test('the emit block names the facade and the core, and its type prefix defaults
   expect(parseConfig({ ...base, emit: { facade: 'CalcJS', core: 'CalcCore' } }).emit?.typePrefix).toBe('')
   expect(() => parseConfig({ ...base, emit: { facade: 'CalcJS' } })).toThrow(/emit.core/)
   expect(parseConfig(base).emit).toBeUndefined()
+})
+
+test('license is an optional text for package.json', () => {
+  expect('license' in parseConfig(base)).toBe(false)
+  expect(parseConfig({ ...base, license: 'MIT' }).license).toBe('MIT')
+  expect(() => parseConfig({ ...base, license: '' })).toThrow('license must be a non-empty string')
 })

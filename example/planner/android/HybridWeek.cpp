@@ -38,7 +38,7 @@ std::optional<Out> fromSwiftOptional(const swift::Optional<In>& value, Convert c
   return value.isSome() ? std::optional<Out>(convert(value.get())) : std::nullopt;
 }
 
-} // namespace
+}
 
 HybridWeek::HybridWeek(const std::string& name, double days) : core(PlanningCxx::Week::init(name, static_cast<swift::Int>(days))) {}
 
@@ -64,4 +64,4 @@ std::vector<HybridAgendaSpecCxx> HybridWeek::agendas() {
   return fromSwiftArray<HybridAgendaSpecCxx>(core.agendas(), [](const auto& item) { return HybridAgendaSpecCxx::fromNative(std::make_shared<HybridAgenda>(item)); });
 }
 
-} // namespace margelo::nitro::planner
+}

@@ -14,16 +14,13 @@ export type Target = 'wasm' | 'swiftpm' | 'android' | 'nitro'
 export interface PackConfig {
   name: string
   version: string
+  /** `license` in the packed package.json. Without it, that field names the license file. */
+  license?: string
   wasm: { product: string }
-  swiftpm?: { product: string }
-  /** `include` lists directories of C++ headers the compiler-written header depends on. */
+  /** `source` puts `Package.swift` and `Sources/` in the tarball, for anyone who installs it to read. */
+  swiftpm?: { product: string; source: boolean }
   android?: { product: string; abis: AndroidAbi[]; minSdk: number; include?: string[] }
-  /** `target` is the SwiftPM target the Hybrid classes import, with its sources at `Sources/<target>`. */
   nitro?: { target: string }
-  /**
-   * What `emit` reads and writes for: `facade` is the `@JS` target, `core` the module its
-   * functions forward to, and `typePrefix` what a facade type's name adds to the core's.
-   */
   emit?: { facade: string; core: string; typePrefix: string }
 }
 
@@ -32,7 +29,6 @@ export interface TargetSelection {
   skipped: { target: Target; reason: string }[]
 }
 
-/** Targets whose consumer a plain `verify` cannot run: each needs a device or a simulator. */
 const EXPERIMENTAL_TARGETS: ReadonlySet<Target> = new Set(['android', 'nitro'])
 
 export function androidArch(abi: AndroidAbi): string {
@@ -53,8 +49,11 @@ export function parseConfig(input: unknown): PackConfig {
   if (config.version === '0.0.0') {
     throw new Error(`${CONFIG_FILE}: version 0.0.0 is the placeholder PackageToJS writes; set a real version`)
   }
+  if (raw.license !== undefined) config.license = nonEmptyString(raw.license, 'license')
   if (raw.swiftpm !== undefined) {
-    config.swiftpm = { product: nonEmptyString(record(raw.swiftpm, 'swiftpm').product, 'swiftpm.product') }
+    const { product, source = false } = record(raw.swiftpm, 'swiftpm')
+    if (typeof source !== 'boolean') throw new Error(`${CONFIG_FILE}: swiftpm.source must be true or false`)
+    config.swiftpm = { product: nonEmptyString(product, 'swiftpm.product'), source }
   }
   if (raw.android !== undefined) {
     const android = record(raw.android, 'android')
@@ -86,8 +85,8 @@ export function parseConfig(input: unknown): PackConfig {
     }
   }
   if (raw.nitro !== undefined) {
-    if (!config.swiftpm) {
-      throw new Error(`${CONFIG_FILE}: nitro needs a swiftpm block: that target ships the Swift sources nitro builds`)
+    if (!config.swiftpm?.source) {
+      throw new Error(`${CONFIG_FILE}: nitro needs a swiftpm block with "source": true: an app compiles your Swift source from the package`)
     }
     config.nitro = { target: nonEmptyString(record(raw.nitro, 'nitro').target, 'nitro.target') }
   }

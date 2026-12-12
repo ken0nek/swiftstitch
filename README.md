@@ -1,26 +1,30 @@
 # SwiftStitch
 
-One Swift package in, one npm package out, checked on every runtime it claims.
+Call your Swift package from JavaScript, installed with npm.
 
-**In:** a Swift package with a core that imports no bridge, a thin `@JS`
-facade beside it, and a `swiftstitch.json` that names the products.
+`swiftstitch pack` builds a Swift package into one tarball that works in Node and
+in a browser. `swiftstitch verify` installs that tarball in empty projects, calls
+it there, calls the same Swift natively, and compares every result with a table you
+wrote.
 
-**Out:** one tarball that `npm install` takes, and one row per runtime that
-says whether a clean consumer of that tarball got the answers the table
-expects.
+```js
+import { init } from 'calc'
 
-| The tarball holds | For | `verify` row |
-|---|---|---|
-| A WebAssembly module with a Node entry | Node | `node` |
-| The same module with a browser entry | A browser | `browser` |
-| The Swift sources as a Swift package | SwiftPM | `swiftpm` |
-| An Android library and the C++ header the Swift compiler writes, experimental | C++ on Android | `android-arm64` |
-| A Nitro module, experimental | React Native on iOS and on Android | `react-native-ios`, `react-native-android` |
-
-```sh
-npx swiftstitch pack --out out          # builds, and prints the tarball's path
-npx swiftstitch verify out/calc-0.1.0.tgz
+const { exports } = await init()
+exports.greet('npm')      // 'Hello, npm'
+exports.squareRoot(-1)    // throws Error: negative input
 ```
+
+Functions, structs, classes, callbacks, `async` and thrown errors all cross to
+JavaScript. You maintain one implementation in Swift and a thin facade that
+exports it.
+
+Two runtimes can disagree without raising an error. Swift's `Int` is 32 bits in WebAssembly, so `addInt(4294967297, 0)`
+arrives as `addInt(1, 0)` and returns `1`. `verify` fails when a result like
+that differs from your table, and the checks `swiftstitch pack` adds turn the
+call into a `RangeError`.
+
+`verify` prints one row for each place your Swift ran:
 
 ```
 node             ok  27/27 cases
@@ -28,219 +32,217 @@ browser          ok  27/27 cases
 swiftpm          ok  27/27 cases
 ```
 
-It needs [Bun](https://bun.sh), Node with npm, and a Swift toolchain with its
-Swift SDK for WebAssembly. It writes no bridge of its own:
-[JavaScriptKit](https://github.com/swiftwasm/JavaScriptKit)'s BridgeJS and
-PackageToJS build the WebAssembly module, the Swift SDK for Android builds
-the Android library, and [Nitro](https://github.com/margelo/nitro)'s
-generator writes the React Native bindings, over Swift on iOS and over C++
-that calls Swift on Android.
+## First run
 
-## A first run
+You need:
 
-The package is not on npm yet, so the tool is installed from a tarball made
-in a clone. Everything below was run this way, on the example in this
-repository.
+- A Mac. Nothing has been run on Linux or Windows.
+- Node 24 or newer, with npm.
+- A Swift toolchain from [swift.org](https://www.swift.org/install/). The one in Xcode
+  cannot build for WebAssembly. Version 6.4.3 is a 1.6 GB download and takes 4.9 GB
+  on disk.
+- The [Swift SDK for WebAssembly](https://www.swift.org/documentation/articles/wasm-getting-started.html)
+  of the same version, a 93 MB download.
+- About 1 GB for the build directory of each package you pack.
+- Chrome, Chromium or Edge, for the `browser` row.
 
 ```sh
-cd ~ && git clone https://github.com/ken0nek/swiftstitch.git
-cd swiftstitch/packages/swiftstitch
-npm pack                                 # writes swiftstitch-0.2.0.tgz
-
 mkdir ~/first-run && cd ~/first-run
 npm init -y
-npm install --save-dev ~/swiftstitch/packages/swiftstitch/swiftstitch-0.2.0.tgz
-cp -R ~/swiftstitch/example/calc . && cd calc
+npm install --save-dev swiftstitch@next
+npx swiftstitch doctor
+```
 
+`doctor` names each tool it found and says how to install a missing one. Go on
+when its last line says `Ready to pack and verify.` `npx` finds the tool in
+`~/first-run` and in every directory below it.
+
+Make a Swift package with one public function, or copy one of your own into
+`~/first-run` and start at `init`:
+
+```sh
+mkdir Hello && cd Hello
+swift package init --type library --name Hello
+echo 'public func greet(_ name: String) -> String { "Hello, \(name)" }' > Sources/Hello/Hello.swift
+
+npx swiftstitch init
+```
+
+`init` edits `Package.swift`, writes a `@JS` facade that exports `greet`, and adds a
+config and starter files in `verify/`. It replaces no file, and `--dry-run` shows what
+it would do.
+
+Now write your first case. `init` cannot know what `greet` should return, and you do.
+The same name goes in three files: the call from JavaScript, the call in Swift, and the
+result you expect from both.
+
+```sh
+cat > verify/cases.mjs <<'EOF'
+export async function run(api) {
+  return { greet: api.greet('npm') }
+}
+EOF
+
+cat > verify/swiftpm/main.swift <<'EOF'
+import Foundation
+import Hello
+
+let results = ["greet": greet("npm")]
+print(String(decoding: try JSONEncoder().encode(results), as: UTF8.self))
+EOF
+
+cat > verify/expected.json <<'EOF'
+{ "greet": "Hello, npm" }
+EOF
+```
+
+Pack it and check it:
+
+```sh
 npx swiftstitch pack --out out
-npx swiftstitch verify out/calc-0.1.0.tgz
+npx swiftstitch verify out/hello-0.1.0.tgz
 ```
 
-`pack` says what it leaves out, runs the Swift build, and ends with the path
-of the tarball. The first build of a package compiles swift-syntax for the
-BridgeJS plugin: this one took 188 seconds, and `…` stands for its progress
-lines. The next build takes seconds.
-
 ```
-swiftstitch pack: android skipped (experimental: pass --experimental to include it)
-swiftstitch pack: nitro skipped (experimental: pass --experimental to include it)
-Fetching https://github.com/swiftwasm/JavaScriptKit.git from cache
-…
-Build complete! (167.32 sec)
-Build graph changed, cleaning...
-Packaging...
-Stripping DWARF debug info...
-Warning: wasm-opt is not installed, optimizations will not be applied
-Optimizing the wasm file...
-Packaging finished
-swiftstitch pack: wasm-opt was not found, so the module ships as linked, not optimized, with its name and debug sections. Install binaryen or set JAVASCRIPTKIT_WASM_OPT_EXEC=<path to wasm-opt>, and pack again.
-<home>/first-run/calc/out/calc-0.1.0.tgz
+node             ok  1/1 cases
+browser          ok  1/1 cases
+swiftpm          ok  1/1 cases
 ```
 
-`verify` installs that tarball in new directories outside the package, runs
-`verify/cases.mjs` and `verify/swiftpm/main.swift` there, and compares what
-each runtime returned with `verify/expected.json`. It took 14 seconds here,
-and it exits non-zero when a row fails.
+To see a row fail, change `Hello, npm` in `verify/expected.json` and run `verify`
+again. [The RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md#what-verify-runs)
+has the rules for the three files.
 
+Now use the package in a project of its own:
+
+```sh
+mkdir ../use && cd ../use && npm init -y
+npm install ../Hello/out/hello-0.1.0.tgz
+node --input-type=module -e "
+  import { init } from 'hello'
+  const { exports } = await init()
+  console.log(exports.greet('npm'))"
 ```
-node             ok  27/27 cases
-browser          ok  27/27 cases
-swiftpm          ok  27/27 cases
-```
 
-Three things can stop a first run, and each says so:
+It prints `Hello, npm`.
 
-- **No Bun.** `npx swiftstitch` answers `env: bun: No such file or
-  directory`. The tool is TypeScript that Bun runs as it is.
-- **No Swift SDK for the `swift` on `PATH`.** `pack` derives the SDK id from
-  `swift --version`. When that SDK is not installed it stops before the
-  build, names the `swift` it read and the SDKs that are installed, and says
-  how to choose one: `TOOLCHAINS=<toolchain id>`, or `--wasm-sdk <id>`.
-- **No browser.** The `browser` row runs in Chrome, Chromium or Edge. With
-  none on the machine the row reads `skipped`, with the reason.
+The first `pack` of a package also compiles swift-syntax for JavaScriptKit's
+build plugin, which can take several minutes. The next one takes seconds.
+`pack` prints the path of the tarball on its last line. `verify` exits 1 when a
+row fails, and every command exits 2 when the command line is wrong.
 
-## What is verified, and on which runtime
+Two things can stop a first run:
 
-A row is a claim about a consumer, not about the build: the tarball was
-installed by `npm install` in a clean directory, loaded by name, and called.
+- **The `swift` on your `PATH` is Xcode's, or no Swift SDK matches it.** If a
+  matching pair is installed, `doctor` prints the `export TOOLCHAINS=...` line that
+  selects it. Otherwise it links to the page that has the install command.
+- **No browser is found.** The `browser` row then reads `skipped`, with the
+  reason.
 
-| Row | The consumer | `example/calc` | `example/planner` |
-|---|---|---|---|
-| `node` | Node 26 imports the package by name | 27/27 | 47/47 |
-| `browser` | A page in headless Chrome 158 imports it by name through an import map | 27/27 | 47/47 |
-| `swiftpm` | A Swift package on the macOS host depends on the sources by path | 27/27 | 47/47 |
-| `react-native-ios`, experimental | A React Native 0.89 app, Release, under Hermes on an iOS simulator | 27/27 | 47/47 |
-| `react-native-android`, experimental | The same app's release APK, built with Gradle, under Hermes on an arm64 emulator | 27/27 | 47/47 |
-| `android-arm64`, experimental | A C++ program built with the NDK, run on an arm64 emulator | 16/16 | 26/26 |
+[`init` in the RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md#init)
+says which functions it exports for you and which it leaves to you. Your library
+imports nothing from SwiftStitch or JavaScriptKit.
 
-The `android-arm64` rows have fewer cases because that consumer is a C++
-file written by hand, and it does not call the classes. The two React Native
-rows run the one case file every JavaScript runtime runs.
+### With a coding agent
 
-Where runtimes differ, the table says so instead of hiding it. `Int` is 32
-bits in WebAssembly and 64 on the host, so `addInt(2147483647, 1)` traps in
-one and returns `2147483648` in the other, and the expected table has one
-value per runtime for that case. An argument past 32 bits would be wrapped by
-WebAssembly with no error, so the WebAssembly entries check it first and
-throw a `RangeError`.
+In `~/first-run`, `npx swiftstitch --skill` prints an [Agent Skill](https://agentskills.io): the steps
+and the rules an agent needs to add SwiftStitch to your package, from `doctor` to
+reading a failing row. Paste it into the conversation, or save it where your agent
+looks for skills, as `swiftstitch/SKILL.md`. `verify --json` gives the agent one
+object for each row.
 
-## What is experimental, and why
+## What `verify` checks
 
-A target is experimental while a plain `verify` cannot run its consumer.
-Today that is two targets, and `swiftstitch emit`.
+Each row but `swiftpm` installs the tarball with `npm install` in a new directory,
+loads the package by name and calls it. The `swiftpm` row does the same when the
+tarball holds your Swift source. Without the source it builds the library in your own
+directory, and says so.
 
-| | Why it is behind `--experimental` |
+| Row | The consumer |
 |---|---|
-| Android | Its consumer runs only with `--device <adb serial>`. Without one `verify` can link against the library and no more |
-| Nitro, for React Native | Its consumer is an app. It runs only with `--react-native-app <dir>` and `--simulator <udid>` for iOS, where it builds with Xcode, or `--device <adb serial>` for Android, where it builds with Gradle |
-| `swiftstitch emit` | It writes the per-target files of those two targets from the `@JS` facade, and its output has passed `verify` on the two examples of this repository only |
+| `node` | A Node script |
+| `browser` | A page in headless Chrome, Chromium or Edge |
+| `swiftpm` | A Swift package on your Mac, where your library runs natively |
+| `react-native-ios`, experimental | A React Native app, built for release, under Hermes on an iOS simulator |
+| `react-native-android`, experimental | The same app under Hermes on an Android emulator or device |
+| `android-arm64`, experimental | A C++ program on an Android emulator or device |
 
-Without the flag, `pack` leaves both targets out and says so, and the
-tarball holds nothing `verify` did not run.
+Both packages in
+[`example/`](https://github.com/ken0nek/swiftstitch/tree/main/example) pass
+every row.
 
-## How large the output is
+Some differences between runtimes are real, and the table records them per
+runtime. `addInt(2147483647, 1)` overflows a 32-bit `Int` and traps in
+WebAssembly, and returns `2147483648` on a 64-bit host.
 
-The example's module, with Swift 6.4.3 and JavaScriptKit 0.65.0:
+## Experimental targets
 
-| Build | Module | Brotli 11 | Tarball |
-|---|---|---|---|
-| As linked, no `wasm-opt` on the machine | 9,580,440 | 1,865,005 | 2,727,761 |
-| With `wasm-opt` 132 | 3,950,507 | 1,048,653 | 1,532,972 |
-| Embedded Swift, as linked | 1,444,952 | 389,119 | 531,913 |
-| Embedded Swift, with `wasm-opt` 132 | 108,759 | 39,553 | 68,635 |
+Pass `--experimental` to include the Android and React Native targets in the
+tarball, or to run `swiftstitch emit`. Without the flag, `pack` leaves the two
+targets out and says so.
 
-PackageToJS optimizes the module with Binaryen's `wasm-opt` when it finds
-one, and copies it as the linker wrote it when it finds none. `pack` brings
-no optimizer. It prints one line when none ran, and `swiftstitch-pack.json`
-in the tarball records which module this is: the Swift SDK, the size, the
-Brotli size, and the `wasm-opt` version or `null`.
+- **Android and React Native** are experimental because `verify` can only run
+  them with a device or a simulator, and React Native also needs an app.
+- **`swiftstitch emit`** writes the Nitro spec and the Swift and C++ classes of
+  those targets from your `@JS` facade. Its output has passed `verify` on the two
+  example packages only.
 
-Embedded Swift is the same package packed with `--wasm-sdk
-swift-6.4.3-RELEASE_wasm-embedded`. The example builds with it unchanged. A
-core that uses Foundation, `Codable` or key paths does not, and one mistake
-compiles and returns a wrong string, so read the RUNBOOK's Embedded Swift
-section before shipping such a tarball. A core that imports Foundation is a
-different order of size: a small probe was 46 MB with `wasm-opt`.
+## Size
 
-## What it does not do
+The WebAssembly module of `example/calc` is about 1 MB with Brotli after
+`wasm-opt`, and about 40 KB when also built with Embedded Swift. Without
+`wasm-opt` the first is about 1.6 MB and the second about 56 KB.
+Install `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen).
+`pack` tells you when it found none, and records the module's size in
+`swiftstitch-pack.json`. `pack --brotli` adds the size after Brotli, which takes
+10 seconds or more.
 
-- It does not write the `@JS` facade. That file is yours, and it is where a
-  core meets BridgeJS's limits.
-- It does not generate bindings for WebAssembly. BridgeJS does.
-- It does not publish. `pack` stops at a tarball.
-- It does not build an Expo module. Expo hosts a Nitro module.
-- It does not write a Kotlin implementation. On Android Nitro calls C++
-  classes, and those call Swift through the header the Swift compiler
-  writes. The one Kotlin file in the tarball is the React package that loads
-  the library.
-- It does not support Nitro 0.x or CocoaPods, and `emit` reads the BridgeJS
-  skeleton of JavaScriptKit 0.65.0 only.
-- It does not run the `browser` row in Firefox or Safari. The Android row
-  has run on `arm64-v8a` only, and every run so far was on macOS.
-- It brings no `wasm-opt` and no browser.
+A core that imports Foundation is many times larger. Embedded Swift has no
+Foundation and can return a wrong string without an error, so read
+[its section in the RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md#embedded-swift)
+before you ship such a build.
 
-## How a package is laid out
+## What the package gives away
 
-`pack` expects a pure Swift core with thin per-target files around it.
-[`example/calc`](https://github.com/ken0nek/swiftstitch/tree/main/example/calc)
-is the worked example:
+- **Your Swift source stays out**, unless you set `swiftpm.source` to true in
+  `swiftstitch.json`. Then all of `Sources/` goes in, and everyone can read it. Other
+  Swift packages can depend on the npm package only when it is there.
+- **The paths of your computer stay out.** `pack` removes the compiler's debug data,
+  and stops if a file still holds the path of your home directory.
+- **Licenses go in**: yours, when there is a `LICENSE` beside `Package.swift`, and
+  those of the projects whose code the package holds. `pack` says when yours is missing.
 
-| Target | Role |
-|---|---|
-| `CalcCore` | The library. Imports no bridge and keeps its own typed errors |
-| `CalcJS` | The `@JS` facade BridgeJS reads. It declares its own copies of the boundary types, because BridgeJS rejects a type from another target in an exported signature, and it translates the core's errors into `JSException`, the only error BridgeJS exports |
-| `CalcWasm` | The executable PackageToJS needs. It installs the JavaScript event loop executor, without which an `async` export never settles |
-| `CalcCxx` | The C++ interoperability surface for Android. The header the Swift compiler writes leaves out a function that is `async`, that throws or that takes a closure, so this target returns an error in a result struct and takes a `std::function` for a callback or a completion |
-| `CalcCxxSupport` | One C++ header that names that `std::function` type |
+## Limits
 
-Beside the targets, `specs/`, `apple/`, `android/` and `react-native.js` are
-the Nitro spec, the Swift classes that implement it over `CalcCore` on iOS,
-the C++ classes that implement it over `CalcCxx` on Android, and the React
-Native entry. `wasm-checks.js` holds the integer checks of the WebAssembly
-entries.
+- `init` exports functions made of plain types. You write the `@JS` facade for
+  everything else.
+- `pack` stops at a tarball. You publish it with `npm publish`.
+- `emit` supports one version of JavaScriptKit, the one the examples pin.
+- React Native support needs Nitro v1 and Swift Package Manager. Nitro 0.x and
+  CocoaPods do not work.
+- Firefox, Safari, Linux and `x86_64` Android have not been tested.
 
-Only `CalcCore`, `CalcJS` and `CalcWasm` are written by hand. `swiftstitch
-emit --experimental` writes the rest from the skeleton BridgeJS writes for
-`CalcJS`, and they are committed as generated code.
-[`example/planner`](https://github.com/ken0nek/swiftstitch/tree/main/example/planner)
-is a second package laid out the same way, with other names and other types.
+## How it works
 
-`swiftstitch.json` names the products to pack, and `verify/` holds the case
-files and the expected table. The commands, the config and both formats are
-in the
-[RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md),
-which the npm package carries too.
+SwiftStitch joins upstream tools and patches none of them.
+[JavaScriptKit](https://github.com/swiftwasm/JavaScriptKit) builds the
+WebAssembly module and its JavaScript bindings, the Swift SDK for Android builds
+the Android library, and [Nitro](https://github.com/margelo/nitro) generates the
+React Native bindings.
 
-## Requirements
-
-- Bun, which runs the tool, and Node with npm, which `verify` installs and
-  runs the consumers with. Bun 1.4.5 and Node 26.15 were used here.
-- A Swift toolchain with its Swift SDK for WebAssembly. Everything here was
-  run on Swift 6.4.3 with `swift-6.4.3-RELEASE_wasm`, on macOS.
-- JavaScriptKit, pinned by exact version in the package being packed
-  (`0.65.0` in the examples).
-- For the `browser` row: Chrome, Chromium or Edge.
-- For the Android target: the Swift SDK for Android and the Android NDK it
-  names (r30 for Swift 6.4.3), with `ANDROID_NDK_HOME` set.
-- For the Nitro target: Nitro is pinned by exact version
-  (`1.0.0-nightly.141.gd8c0fd3b1c0d`), and the app is React Native 0.89. On
-  iOS, Xcode with Swift 6.4 or newer and a booted simulator. On Android, a
-  JDK, an Android SDK with what React Native 0.89 asks for and NDK r30 in
-  it, and an emulator or a device.
+The [RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md)
+documents the config, the test case format and each target.
 
 ## Working on the tool
 
+From the root of a clone, with [Bun](https://bun.sh):
+
 ```sh
 bun install
-./scripts/ci-local.sh          # unit tests and the typecheck
-./scripts/ci-local.sh --e2e    # also packs and verifies both examples
+./scripts/ci-local.sh             # unit tests and the typecheck
+./scripts/ci-local.sh --e2e       # also packs and verifies both examples and a new package
+./scripts/ci-local.sh --e2e calc  # only one of them: calc, planner or new
+bun packages/swiftstitch/src/cli.ts pack --package-dir example/calc --out out
 ```
 
-From a clone the commands run without an install:
-`bun packages/swiftstitch/src/cli.ts pack --package-dir example/calc --out out`.
-
-## Before v0.2.0
-
-Up to the `v0.2.0` tag this repository was a codegen plugin for Nitro Modules
-0.x: a Swift front end for Nitro specs and Embedded Swift on Android. That
-code was removed from `main` and remains at the tag.
+The `v0.2.0` tag holds a different tool, a code generator for Nitro 0.x.

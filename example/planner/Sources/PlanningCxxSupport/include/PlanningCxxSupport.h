@@ -5,7 +5,6 @@
 #include <functional>
 #include <string>
 
-// The header the Swift compiler writes for C++ cannot name a Swift closure. It can name a C++ type Swift imports.
 using Int32BoolCallback = std::function<void(int32_t, bool)>;
 using StringCallback = std::function<void(std::string)>;
 using VoidCallback = std::function<void()>;

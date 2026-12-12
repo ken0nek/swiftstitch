@@ -1,9 +1,10 @@
 import { cp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { promisify } from 'node:util'
-import { brotliCompress, constants } from 'node:zlib'
-import type { AndroidAbi, PackConfig, Target } from './config'
+import { brotliSize } from './brotli.ts'
+import type { IntegerChecks } from './checks.ts'
+import type { AndroidAbi, PackConfig, Target } from './config.ts'
+import { THIRD_PARTY_FILE, type Licenses } from './licenses.ts'
 import {
   BROWSER_ENTRY_FILE,
   NITRO_ANDROID_MANIFEST,
@@ -29,13 +30,12 @@ import {
   wasmFileName,
   type NitroPackage,
   type PackageToJsManifest,
-} from './manifest'
+} from './manifest.ts'
+import { stripDebugSections } from './paths.ts'
 
 export interface AndroidArtifacts {
   abi: AndroidAbi
-  /** The product library first, then each Swift runtime library it needs. */
   libraries: string[]
-  /** The C++ header the Swift compiler wrote for the product. */
   header: string
 }
 
@@ -43,30 +43,21 @@ export interface AssembleInput {
   config: PackConfig
   targets: readonly Target[]
   packageDir: string
-  /** The directory PackageToJS wrote its JavaScript package into. */
   wasmOutputDir: string
   stageDir: string
   toolchain: string
-  /** The Swift SDK id SwiftPM built the module with. */
   wasmSdk: string
-  /** What `wasm-opt --version` printed, when PackageToJS had a `wasm-opt` to run. */
   wasmOpt?: string
+  brotli?: boolean
+  integerChecks?: IntegerChecks
+  licenses?: Licenses
   android?: AndroidArtifacts[]
   nitro?: NitroPackage
-  /** With both the Nitro and the Android target: the names of the module's Android half, and the Swift toolchain's C++ shim headers. */
   nitroAndroid?: { cxxLibName: string; namespace: string[]; cxxNamespace: string[]; swiftToCxxDir: string }
 }
 
-/** The quality a static host compresses at once, ahead of time. Not a faster one: this is the size a download can reach. */
+// Not a faster quality: a static host compresses once, ahead of time, so 11 is the size a download can reach.
 const BROTLI_QUALITY = 11
-
-async function brotliBytes(file: string): Promise<number> {
-  const data = await readFile(file)
-  const compressed = await promisify(brotliCompress)(data, {
-    params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [constants.BROTLI_PARAM_SIZE_HINT]: data.length },
-  })
-  return compressed.length
-}
 
 export interface PackRecord {
   name: string
@@ -75,17 +66,21 @@ export interface PackRecord {
   targets: {
     wasm: {
       product: string
-      /** The Swift SDK id the module was built with; an Embedded Swift build is told from a full one by it. */
+      /** The Swift SDK id. It is what tells an Embedded Swift build from a full one. */
       sdk: string
       file: string
       bytes: number
-      brotli: { quality: number; bytes: number }
-      /** The `wasm-opt` that stripped and optimized the module; `null` when the module is as the linker wrote it. */
+      /** Only in a tarball packed with `--brotli`. */
+      brotli?: { quality: number; bytes: number }
+      /** What `wasm-opt --version` printed, or `null` when the module is as the linker wrote it. */
       wasmOpt: string | null
-      /** Whether the entries check integer arguments, with the package's `wasm-checks.js`. */
+      /** Whether the entries refuse an integer argument Swift cannot hold. */
       integerChecks: boolean
+      /** What they do not refuse one in, when there is any. */
+      integersUnchecked?: string[]
     }
-    swiftpm?: { product: string; dir: string }
+    /** `dir` holds the Swift source. Without it the package ships none. */
+    swiftpm?: { product: string; dir?: string }
     android?: {
       product: string
       minSdk: number
@@ -103,15 +98,22 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
   const packageToJs = JSON.parse(await readFile(join(wasmOutputDir, 'package.json'), 'utf8')) as PackageToJsManifest
   const wasmFile = `${WASM_DIR}/${wasmFileName(config, packageToJs)}`
 
-  // PackageToJS's own package.json marks the tree private at version 0.0.0; nested, it would shadow ours.
+  // PackageToJS's own package.json is left out: nested, it would shadow the packed one.
   const skipped = new Set([join(wasmOutputDir, 'package.json'), join(wasmOutputDir, 'node_modules')])
   await cp(wasmOutputDir, join(stageDir, WASM_DIR), { recursive: true, filter: source => !skipped.has(source) })
-  const integerChecks = existsSync(join(packageDir, WASM_CHECKS_FILE))
+  await writeFile(join(stageDir, wasmFile), stripDebugSections(await readFile(join(stageDir, wasmFile))))
+  const { source: checks, unchecked } = input.integerChecks ?? { unchecked: [] }
+  const integerChecks = checks !== undefined
   await writeFile(join(stageDir, 'node.js'), nodeEntrySource({ integerChecks }))
   await writeFile(join(stageDir, 'node.d.ts'), nodeEntryTypes())
-  if (integerChecks) {
-    await cp(join(packageDir, WASM_CHECKS_FILE), join(stageDir, WASM_CHECKS_FILE))
+  if (checks !== undefined) {
+    await writeFile(join(stageDir, WASM_CHECKS_FILE), checks)
     await writeFile(join(stageDir, BROWSER_ENTRY_FILE), browserEntrySource())
+  }
+
+  if (input.licenses) {
+    for (const file of input.licenses.author) await cp(join(packageDir, file), join(stageDir, file), { dereference: true })
+    await writeFile(join(stageDir, THIRD_PARTY_FILE), input.licenses.thirdParty)
   }
 
   const record: PackRecord = {
@@ -124,14 +126,21 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
         sdk: input.wasmSdk,
         file: wasmFile,
         bytes: (await stat(join(stageDir, wasmFile))).size,
-        brotli: { quality: BROTLI_QUALITY, bytes: await brotliBytes(join(stageDir, wasmFile)) },
+        ...(input.brotli && {
+          brotli: {
+            quality: BROTLI_QUALITY,
+            bytes: await brotliSize({ file: join(stageDir, wasmFile), quality: BROTLI_QUALITY, memo: join(packageDir, '.build/swiftstitch-brotli.json') }),
+          },
+        }),
         wasmOpt: input.wasmOpt ?? null,
         integerChecks,
+        ...(unchecked.length > 0 && { integersUnchecked: unchecked }),
       },
     },
   }
 
-  if (targets.includes('swiftpm') && config.swiftpm) {
+  if (targets.includes('swiftpm') && config.swiftpm && !config.swiftpm.source) record.targets.swiftpm = { product: config.swiftpm.product }
+  if (targets.includes('swiftpm') && config.swiftpm?.source) {
     // Not at the root: React Native reads a root Package.swift as the one it links.
     const dir = swiftPackageDir(config)
     await mkdir(join(stageDir, dir), { recursive: true })
@@ -206,7 +215,7 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
     const packagePath = join(stageDir, nitroAndroidPackagePath(module))
     await mkdir(join(packagePath, '..'), { recursive: true })
     await writeFile(packagePath, nitroAndroidPackageSource(module))
-    // The header the Swift compiler writes includes these two from the toolchain; an app that builds the module has none.
+    // Copied although they are toolchain files: an app that builds the module has no Swift toolchain.
     await cp(input.nitroAndroid.swiftToCxxDir, join(stageDir, 'android/include/swiftToCxx'), {
       recursive: true,
       filter: source => !source.endsWith('.json'),
@@ -217,7 +226,7 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
   await writeFile(join(stageDir, PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n')
   await writeFile(
     join(stageDir, 'package.json'),
-    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro, { integerChecks }), null, 2) + '\n',
+    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro, { integerChecks, licenses: input.licenses }), null, 2) + '\n',
   )
   return record
 }

@@ -15,7 +15,7 @@ const config = parseConfig({
   name: 'calc',
   version: '0.1.0',
   wasm: { product: 'CalcWasm' },
-  swiftpm: { product: 'CalcCore' },
+  swiftpm: { product: 'CalcCore', source: true },
   android: { product: 'CalcCxx', abis: ['arm64-v8a'], minSdk: 28 },
   nitro: { target: 'CalcCore' },
 })
@@ -97,6 +97,13 @@ test('swiftpm adds the manifest and sources in a directory named after the packa
     ['node.d.ts', 'node.js', 'package.json', 'swiftpm', 'swiftstitch-pack.json', 'wasm'].sort(),
   )
   expect((await readdir(join(stageDir, 'swiftpm/calc'))).sort()).toEqual(['Package.swift', 'Sources'])
+})
+
+test('without the source the record names the library, and no Swift file is staged', async () => {
+  const closed = parseConfig({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, swiftpm: { product: 'CalcCore' } })
+  const record = await assemblePackage({ config: closed, targets: ['wasm', 'swiftpm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
+  expect(record.targets.swiftpm).toEqual({ product: 'CalcCore' })
+  expect((await readdir(stageDir, { recursive: true })).filter(path => /\.swift$|swiftpm/.test(path))).toEqual([])
 })
 
 test('nitro stages the hand-written files and the Swift package React Native reads at the root', async () => {
@@ -212,11 +219,9 @@ test('android ships the C++ headers the config names beside the compiler-written
   expect(existsSync(join(stageDir, 'android/include/CalcCxx-Swift.h'))).toBe(true)
 })
 
-test('the record says how large the module is, compressed too, and whether wasm-opt ran on it', async () => {
+test('the record says how large the module is and whether wasm-opt ran on it', async () => {
   const without = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
   expect(without.targets.wasm.bytes).toBe('wasm-bytes'.length)
-  expect(without.targets.wasm.brotli.quality).toBe(11)
-  expect(without.targets.wasm.brotli.bytes).toBeGreaterThan(0)
   expect(without.targets.wasm.wasmOpt).toBeNull()
 
   const withIt = await assemblePackage({
@@ -234,11 +239,12 @@ test('the record says how large the module is, compressed too, and whether wasm-
   expect(written.targets.wasm).toEqual(withIt.targets.wasm)
 })
 
-test('a wasm-checks.js in the package is shipped, and both entries apply it', async () => {
-  await write(join(packageDir, 'wasm-checks.js'), 'export function checkedExports(exports) { return exports }')
-  const record = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
+test('the integer checks are shipped, and both entries apply them', async () => {
+  await write(join(packageDir, 'wasm-checks.js'), 'written by an earlier emit')
+  const integerChecks = { source: 'export function checkedExports(exports) { return exports }', unchecked: ['move: `to` is an enum'] }
+  const record = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm', integerChecks })
 
-  expect(record.targets.wasm.integerChecks).toBe(true)
+  expect(record.targets.wasm).toMatchObject({ integerChecks: true, integersUnchecked: ['move: `to` is an enum'] })
   expect(await readFile(join(stageDir, 'wasm-checks.js'), 'utf8')).toContain('checkedExports')
   expect(await readFile(join(stageDir, 'node.js'), 'utf8')).toContain("from './wasm-checks.js'")
   expect(await readFile(join(stageDir, 'browser.js'), 'utf8')).toContain("from './wasm-checks.js'")
@@ -249,6 +255,7 @@ test('a wasm-checks.js in the package is shipped, and both entries apply it', as
 test('without one the browser entry is the one PackageToJS wrote', async () => {
   const record = await assemblePackage({ config, targets: ['wasm'], packageDir, wasmOutputDir, stageDir, toolchain: 'swift 6.4.3', wasmSdk: 'swift-6.4.3-RELEASE_wasm' })
   expect(record.targets.wasm.integerChecks).toBe(false)
+  expect('integersUnchecked' in record.targets.wasm).toBe(false)
   expect(existsSync(join(stageDir, 'browser.js'))).toBe(false)
   const manifest = JSON.parse(await readFile(join(stageDir, 'package.json'), 'utf8'))
   expect(manifest.exports['.'].browser.default).toBe('./wasm/index.js')

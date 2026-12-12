@@ -11,7 +11,7 @@ const config = (extra: Record<string, unknown> = { nitro: { target: 'CalcCore' }
     name: 'calc',
     version: '0.1.0',
     wasm: { product: 'CalcWasm' },
-    swiftpm: { product: 'CalcCore' },
+    swiftpm: { product: 'CalcCore', source: true },
     emit: { facade: 'CalcJS', core: 'CalcCore', typePrefix: 'JS' },
     ...extra,
   })
@@ -81,7 +81,7 @@ test('without an async function or a closure the Android facade needs no C++ hea
   skeleton.exported.functions[4].effects.isAsync = false
   skeleton.exported.functions.splice(14, 1)
   const files = emitted(skeleton, android)
-  expect(Object.keys(files)).toEqual(['wasm-checks.js', 'Sources/CalcCxx/CalcCxx.swift'])
+  expect(Object.keys(files)).toEqual(['Sources/CalcCxx/CalcCxx.swift'])
   expect(files['Sources/CalcCxx/CalcCxx.swift']).not.toContain('import CalcCxxSupport')
 })
 

@@ -19,4 +19,4 @@ public:
   PlanningCxx::Budget core;
 };
 
-} // namespace margelo::nitro::planner
+}

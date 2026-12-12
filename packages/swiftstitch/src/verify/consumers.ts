@@ -1,4 +1,4 @@
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 
 export function nodeRunnerSource(packageName: string): string {
   return `import { init } from '${packageName}'
@@ -10,14 +10,21 @@ console.log(JSON.stringify(results, (_key, value) => (typeof value === 'bigint' 
 `
 }
 
+export function swiftPackageUnderTest(
+  swiftpm: { product: string; dir?: string },
+  dirs: { installedDir: string; packageDir: string },
+): { dir: string; notice?: string } {
+  if (swiftpm.dir) return { dir: join(dirs.installedDir, swiftpm.dir) }
+  return { dir: dirs.packageDir, notice: `swiftstitch verify: the tarball has no Swift source, so the swiftpm row builds the library in ${dirs.packageDir}` }
+}
+
 export function swiftpmManifestSource(options: {
   toolsVersion: string
   installedPackageDir: string
   product: string
-  /** The package's own floor; a consumer with a lower one cannot depend on it. */
   macOSFloor?: string
 }): string {
-  // SwiftPM names a path dependency after its directory, not after the `name:` in its manifest.
+  // Not the `name:` in its manifest: SwiftPM names a path dependency after its directory.
   const identity = basename(options.installedPackageDir)
   const platforms = options.macOSFloor ? `\n    platforms: [.macOS("${options.macOSFloor}")],` : ''
   return `// swift-tools-version:${options.toolsVersion}
@@ -36,12 +43,11 @@ let package = Package(
 `
 }
 
-export function swiftpmRunCommand(): string[] {
+export function swiftpmRunCommand(scratchPath: string): string[] {
   // Not `--quiet`: with it a failed build prints only "error: Build failed".
-  return ['swift', 'run', 'Consumer']
+  return ['swift', 'run', '--scratch-path', scratchPath, 'Consumer']
 }
 
-/** The macOS deployment floor a package declares, from `swift package dump-package`. */
 export function macOSFloor(dumpPackageOutput: string): string | undefined {
   const manifest = JSON.parse(dumpPackageOutput) as { platforms?: { platformName: string; version: string }[] }
   return manifest.platforms?.find(platform => platform.platformName === 'macos')?.version

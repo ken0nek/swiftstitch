@@ -1,0 +1,211 @@
+import { test, expect } from 'bun:test'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { atLeast, checkTools, formatChecks, ready, type Lookup } from '../src/doctor'
+import { runPack } from '../src/pack'
+
+const RELEASE = 'Apple Swift version 6.4.3 (swift-6.4.3-RELEASE)\nTarget: arm64-apple-macosx27.0\n'
+const XCODE = 'swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\n'
+
+const outputs: Record<string, string> = {
+  'node --version': 'v26.15.0\n',
+  'npm --version': '11.21.3\n',
+  'swift --version': RELEASE,
+  'swift sdk list': 'swift-6.4.3-RELEASE_android\nswift-6.4.3-RELEASE_wasm\n',
+  'adb version': 'Android Debug Bridge version 1.0.41\nVersion 37.0.0\n',
+  'xcodebuild -version': 'Xcode 27.2\nBuild version 27C1\n',
+}
+
+function lookup(changes: Partial<Omit<Lookup, 'run'>> & { outputs?: Record<string, string | undefined> } = {}): Lookup {
+  const { outputs: changed, ...rest } = changes
+  const table: Record<string, string | undefined> = { ...outputs, ...changed }
+  return {
+    env: { ANDROID_HOME: '/sdk', JAVA_HOME: '/jdk' },
+    platform: 'darwin',
+    nodeFloor: '24',
+    run: async (command, env) => table[[...(env?.TOOLCHAINS ? [env.TOOLCHAINS] : []), ...command].join(' ')],
+    browser: () => '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    wasmOpt: () => '/opt/bin/wasm-opt',
+    ndkBin: async () => '/ndk/bin',
+    toolchains: async () => [],
+    ...rest,
+  }
+}
+
+const named = async (from: Lookup, name: string) => {
+  const check = (await checkTools(from)).find(row => row.name === name)
+  if (!check) throw new Error(`no check named ${name}`)
+  return check
+}
+
+test('with every tool there, each check names the version it found and the basic run is ready', async () => {
+  const checks = await checkTools(lookup())
+  expect(checks.filter(check => !check.ok)).toEqual([])
+  expect(checks.map(check => [check.name, check.group, check.found])).toEqual([
+    ['Node.js', 'basic', '26.15.0'],
+    ['npm', 'basic', '11.21.3'],
+    ['Swift', 'basic', '6.4.3'],
+    ['Swift SDK for WebAssembly', 'basic', 'swift-6.4.3-RELEASE_wasm'],
+    ['browser', 'optional', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
+    ['wasm-opt', 'optional', '/opt/bin/wasm-opt'],
+    ['Swift SDK for Android', 'experimental', 'swift-6.4.3-RELEASE_android'],
+    ['Android NDK', 'experimental', '/ndk/bin'],
+    ['adb', 'experimental', '1.0.41'],
+    ['Android SDK', 'experimental', '/sdk'],
+    ['JDK', 'experimental', '/jdk'],
+    ['Xcode', 'experimental', '27.2'],
+  ])
+  expect(ready(checks)).toBe(true)
+})
+
+test('each tool the basic run needs stops it when missing, and says how to install it', async () => {
+  const cases: [string, Lookup, RegExp][] = [
+    ['Node.js', lookup({ outputs: { 'node --version': 'v22.21.0\n' } }), /Node\.js 24 or newer.*https:\/\/nodejs\.org/],
+    ['npm', lookup({ outputs: { 'npm --version': undefined } }), /https:\/\/nodejs\.org/],
+    ['Swift', lookup({ outputs: { 'swift --version': undefined } }), /https:\/\/www\.swift\.org\/install/],
+    ['Swift SDK for WebAssembly', lookup({ outputs: { 'swift sdk list': '' } }), /swift-6\.4\.3-RELEASE_wasm.*https:\/\/www\.swift\.org\/documentation\/articles\/wasm-getting-started\.html/],
+  ]
+  for (const [name, from, fix] of cases) {
+    const check = await named(from, name)
+    expect({ name, ok: check.ok }).toEqual({ name, ok: false })
+    expect(check.fix).toMatch(fix)
+    expect({ name, ready: ready(await checkTools(from)) }).toEqual({ name, ready: false })
+  }
+})
+
+test('a Swift older than JavaScriptKit accepts is not ready', async () => {
+  const from = lookup({ outputs: { 'swift --version': 'Swift version 6.2.4 (swift-6.2.4-RELEASE)\n', 'swift sdk list': 'swift-6.2.4-RELEASE_wasm\n' } })
+  expect(await named(from, 'Swift')).toMatchObject({ ok: false, found: '6.2.4', fix: expect.stringContaining('6.3 or newer') })
+})
+
+test("Xcode's Swift is not ready even when an SDK of its version is installed", async () => {
+  const check = await named(lookup({ outputs: { 'swift --version': XCODE, 'swift sdk list': 'swift-6.4.2-RELEASE_wasm\n' } }), 'Swift')
+  expect(check).toMatchObject({ ok: false, found: "6.4.2, Xcode's own" })
+  expect(check.fix).toContain('https://www.swift.org/install/')
+})
+
+test('when a toolchain with a matching SDK is already installed, the fix is the command that selects it', async () => {
+  const from = lookup({
+    toolchains: async () => [
+      { version: '6.3.1', id: 'org.swift.631' },
+      { version: '6.4.3', id: 'org.swift.643' },
+      { version: '6.5.0', id: 'org.swift.650' },
+    ],
+    outputs: {
+      'swift --version': XCODE,
+      'swift sdk list': 'swift-6.3.1-RELEASE_wasm\nswift-6.4.3-RELEASE_wasm\n',
+      'org.swift.643 swift --version': RELEASE,
+      'org.swift.631 swift --version': 'Apple Swift version 6.3.1 (swift-6.3.1-RELEASE)\n',
+    },
+  })
+  expect((await named(from, 'Swift')).fix).toContain('export TOOLCHAINS=org.swift.643')
+  expect((await named(from, 'Swift SDK for WebAssembly')).fix).toContain('export TOOLCHAINS=org.swift.643')
+})
+
+test('a toolchain that TOOLCHAINS does not select is not offered', async () => {
+  const from = lookup({
+    toolchains: async () => [{ version: '6.4.3', id: 'org.swift.643' }],
+    outputs: { 'swift --version': XCODE, 'swift sdk list': 'swift-6.4.3-RELEASE_wasm\n', 'org.swift.643 swift --version': XCODE },
+  })
+  expect((await named(from, 'Swift')).fix).not.toContain('TOOLCHAINS')
+})
+
+test('no browser, no wasm-opt and no experimental tool leaves the basic run ready, and each says what it costs', async () => {
+  const from = lookup({
+    env: {},
+    browser: () => undefined,
+    wasmOpt: () => undefined,
+    ndkBin: async () => {
+      throw new Error('ANDROID_NDK_HOME is not set')
+    },
+    outputs: { 'swift sdk list': 'swift-6.4.3-RELEASE_wasm\n', 'adb version': undefined, 'xcodebuild -version': undefined },
+  })
+  const checks = await checkTools(from)
+  const missing = checks.filter(check => !check.ok)
+  expect(missing.map(check => check.group)).toEqual(['optional', 'optional', ...Array(6).fill('experimental')])
+  for (const check of missing) expect({ name: check.name, fix: check.fix?.length ?? 0 }).not.toEqual({ name: check.name, fix: 0 })
+  expect(missing[0].fix).toContain('skipped')
+  expect(ready(checks)).toBe(true)
+})
+
+test('a SWIFTSTITCH_BROWSER that names no file is a missing browser with that reason', async () => {
+  const check = await named(
+    lookup({
+      browser: () => {
+        throw new Error('SWIFTSTITCH_BROWSER names /nope, and no file is there')
+      },
+    }),
+    'browser',
+  )
+  expect(check).toMatchObject({ ok: false, fix: expect.stringContaining('/nope') })
+})
+
+test('Xcode is checked on macOS only', async () => {
+  expect((await checkTools(lookup({ platform: 'linux' }))).map(check => check.name)).not.toContain('Xcode')
+})
+
+test('the report keeps the experimental tools apart and ends with what to do next', async () => {
+  const good = formatChecks(await checkTools(lookup({ env: {} })))
+  expect(good.indexOf('Swift SDK for WebAssembly')).toBeLessThan(good.indexOf('--experimental'))
+  expect(good.indexOf('--experimental')).toBeLessThan(good.indexOf('Android NDK'))
+  expect(formatChecks(await checkTools(lookup({ outputs: { 'swift --version': XCODE } })))).toMatch(/unusable Swift 6\.4\.2, Xcode's own/)
+  expect(good).toMatch(/missing\s+JDK\n\s+\S/)
+  expect(good.trimEnd().split('\n').at(-1)).toMatch(/^Ready/)
+  const bad = formatChecks(await checkTools(lookup({ outputs: { 'npm --version': undefined } })))
+  expect(bad.trimEnd().split('\n').at(-1)).toBe('Not ready. Missing: npm.')
+})
+
+test('versions compare by number, not by text', () => {
+  expect(atLeast('26.15.0', '26')).toBe(true)
+  expect(atLeast('6.10', '6.3')).toBe(true)
+  expect(atLeast('6.2.4', '6.3')).toBe(false)
+})
+
+const cli = join(import.meta.dirname, '../src/cli.ts')
+
+async function withTools(scripts: Record<string, string>, body: (bin: string) => Promise<void>): Promise<void> {
+  const bin = await mkdtemp(join(tmpdir(), 'swiftstitch-tools-'))
+  try {
+    for (const [name, script] of Object.entries(scripts)) {
+      await writeFile(join(bin, name), `#!/bin/sh\n${script}\n`)
+      await chmod(join(bin, name), 0o755)
+    }
+    await body(bin)
+  } finally {
+    await rm(bin, { recursive: true, force: true })
+  }
+}
+
+const doctorExit = async (bin: string) => {
+  const proc = Bun.spawn([process.execPath, cli, 'doctor'], { env: { PATH: bin, HOME: bin }, stdout: 'pipe', stderr: 'pipe' })
+  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+  return { stdout, code }
+}
+
+test('doctor exits 0 when the basic run can work and 1 when it cannot', async () => {
+  const swift = `case "$1" in --version) echo "Swift version 6.4.3 (swift-6.4.3-RELEASE)";; sdk) echo swift-6.4.3-RELEASE_wasm;; esac`
+  await withTools({ swift, node: 'echo v26.0.0', npm: 'echo 11.0.0' }, async bin => {
+    const { stdout, code } = await doctorExit(bin)
+    expect({ code, ready: /^Ready/m.test(stdout) }).toEqual({ code: 0, ready: true })
+  })
+  await withTools({ node: 'echo v26.0.0', npm: 'echo 11.0.0' }, async bin => {
+    const { stdout, code } = await doctorExit(bin)
+    expect(code).toBe(1)
+    expect(stdout).toContain('Not ready. Missing: Swift, Swift SDK for WebAssembly.')
+  })
+})
+
+test('pack names doctor when a tool it runs is missing', async () => {
+  const path = process.env.PATH
+  const packageDir = await mkdtemp(join(tmpdir(), 'swiftstitch-no-tools-'))
+  await mkdir(join(packageDir, 'bin'))
+  await writeFile(join(packageDir, 'swiftstitch.json'), JSON.stringify({ name: 'a', version: '1.0.0', wasm: { product: 'A' } }))
+  process.env.PATH = join(packageDir, 'bin')
+  try {
+    await expect(runPack({ packageDir, outDir: packageDir, experimental: false })).rejects.toThrow(/`swift --version` could not start[^]*swiftstitch doctor/)
+  } finally {
+    process.env.PATH = path
+    await rm(packageDir, { recursive: true, force: true })
+  }
+})

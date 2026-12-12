@@ -24,4 +24,4 @@ public:
   PlanningCxx::Agenda core;
 };
 
-} // namespace margelo::nitro::planner
+}

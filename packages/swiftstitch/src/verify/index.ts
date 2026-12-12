@@ -2,29 +2,32 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { ndkBin, ndkSysrootLibDir } from '../pack/android'
-import type { PackRecord } from '../pack/assemble'
-import { androidTriple, type AndroidAbi } from '../pack/config'
-import { PACK_RECORD_FILE } from '../pack/manifest'
-import { capture } from '../run'
-import { BROWSER_RUNTIME, NO_BROWSER_NOTE, findBrowser, runBrowserConsumer } from './browser'
-import { compareResults, passed, type CaseResult, type ExpectedTable, type Runtime } from './compare'
-import { macOSFloor, nodeRunnerSource, parseReport, swiftpmManifestSource, swiftpmRunCommand } from './consumers'
-import { REACT_NATIVE_ANDROID_RUNTIME, REACT_NATIVE_RUNTIME, runReactNativeAndroidConsumer, runReactNativeConsumer } from './reactNative'
+import { ndkBin, ndkSysrootLibDir } from '../pack/android.ts'
+import type { PackRecord } from '../pack/assemble.ts'
+import { androidTriple, type AndroidAbi } from '../pack/config.ts'
+import { PACK_RECORD_FILE } from '../pack/manifest.ts'
+import { capture } from '../run.ts'
+import { BROWSER_RUNTIME, NO_BROWSER_NOTE, findBrowser, runBrowserConsumer } from './browser.ts'
+import { compareResults, passed, type CaseResult, type ExpectedTable, type Runtime } from './compare.ts'
+import { macOSFloor, nodeRunnerSource, parseReport, swiftPackageUnderTest, swiftpmManifestSource, swiftpmRunCommand } from './consumers.ts'
+import { withConsumerScratch } from './scratch.ts'
+import { REACT_NATIVE_ANDROID_RUNTIME, REACT_NATIVE_RUNTIME, runReactNativeAndroidConsumer, runReactNativeConsumer } from './reactNative.ts'
 
 export interface VerifyOptions {
   tarball: string
-  /** The Swift package whose `verify/` directory holds the case files and `expected.json`. */
+  /** The Swift package whose `verify/` holds the case files and `expected.json`. */
   packageDir: string
   experimental: boolean
-  /** An `adb` serial. With it, the Android consumer runs on that device instead of only linking. */
+  /** An `adb` serial. Without it the Android consumer is linked and not run. */
   device?: string
-  /** A simulator UDID. With it and `reactNativeApp`, the React Native consumer is built and run there. */
+  /** The UDID of a booted simulator. The React Native iOS row needs it and `reactNativeApp`. */
   simulator?: string
-  /** The React Native app that hosts the package; `verify` works on a copy. */
+  /** The React Native app to build the consumer from. `verify` works on a copy. */
   reactNativeApp?: string
-  /** Keep the consumer projects after the run, and print where they are. */
+  /** Leave the consumer projects on disk and print where they are. */
   keep?: boolean
+  /** Where the notices go. The default is stdout. */
+  log?: (line: string) => void
 }
 
 export type RuntimeResult =
@@ -32,26 +35,19 @@ export type RuntimeResult =
   | { runtime: Runtime; status: 'linked' | 'skipped'; note: string }
   | { runtime: Runtime; status: 'failed'; error: string }
 
-/**
- * Runs one runtime's consumer and adds its row. A consumer that throws
- * becomes that runtime's failed row, so the rows already judged are kept.
- */
-export async function settle(results: RuntimeResult[], runtime: Runtime, consumer: () => Promise<RuntimeResult>): Promise<void> {
+export async function settle(runtime: Runtime, consumer: () => Promise<RuntimeResult>): Promise<RuntimeResult> {
   try {
-    results.push(await consumer())
+    return await consumer()
   } catch (error) {
-    results.push({ runtime, status: 'failed', error: error instanceof Error ? error.message : String(error) })
+    return { runtime, status: 'failed', error: error instanceof Error ? error.message : String(error) }
   }
 }
 
-/**
- * Installs the tarball in clean consumer projects outside the package, runs
- * the package's case files on each runtime it carries, and compares every
- * result with `verify/expected.json`.
- */
+/** Installs the tarball in clean consumers, runs the case files, and compares each result with `verify/expected.json`. */
 export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]> {
   const tarball = resolve(options.tarball)
-  const casesDir = join(resolve(options.packageDir), 'verify')
+  const packageDir = resolve(options.packageDir)
+  const casesDir = join(packageDir, 'verify')
   const expected = JSON.parse(await readFile(join(casesDir, 'expected.json'), 'utf8')) as ExpectedTable
 
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-verify-'))
@@ -68,30 +64,31 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
     const installedDir = join(nodeDir, 'node_modules', packageName)
     const record = JSON.parse(await readFile(join(installedDir, PACK_RECORD_FILE), 'utf8')) as PackRecord
 
-    const results: RuntimeResult[] = []
     const judge = (runtime: Runtime, report: Record<string, unknown>): RuntimeResult => {
       const cases = compareResults(expected, report, runtime)
       return { runtime, status: passed(cases) ? 'ok' : 'failed', cases }
     }
 
     await cp(join(casesDir, 'cases.mjs'), join(nodeDir, 'cases.mjs'))
-    await settle(results, 'node', async () => {
+    const node = settle('node', async () => {
       await writeFile(join(nodeDir, 'run.mjs'), nodeRunnerSource(packageName))
       return judge('node', parseReport(await capture(['node', 'run.mjs'], { cwd: nodeDir })))
     })
 
-    await settle(results, BROWSER_RUNTIME, async () => {
+    const browser = settle(BROWSER_RUNTIME, async () => {
       const browser = findBrowser(process.env)
       if (!browser) return { runtime: BROWSER_RUNTIME, status: 'skipped', note: NO_BROWSER_NOTE }
       return judge(BROWSER_RUNTIME, await runBrowserConsumer({ consumerDir: nodeDir, packageName, browser }))
     })
 
-    const swiftpm = record.targets.swiftpm
-    if (swiftpm) {
-      await settle(results, 'swiftpm', async () => {
+    const { swiftpm } = record.targets
+    const swift =
+      swiftpm &&
+      settle('swiftpm', async () => {
         const swiftDir = join(root, 'swiftpm')
         await mkdir(join(swiftDir, 'Sources/Consumer'), { recursive: true })
-        const swiftPackageDir = join(installedDir, swiftpm.dir)
+        const { dir: swiftPackageDir, notice } = swiftPackageUnderTest(swiftpm, { installedDir, packageDir })
+        if (notice) (options.log ?? console.log)(notice)
         const toolsVersion = (await readFile(join(swiftPackageDir, 'Package.swift'), 'utf8')).match(
           /swift-tools-version:\s*([\d.]+)/,
         )
@@ -105,9 +102,12 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
           }),
         )
         await cp(join(casesDir, 'swiftpm/main.swift'), join(swiftDir, 'Sources/Consumer/main.swift'))
-        return judge('swiftpm', parseReport(await capture(swiftpmRunCommand(), { cwd: swiftDir })))
+        return withConsumerScratch(packageDir, join(swiftDir, '.build'), async scratch =>
+          judge('swiftpm', parseReport(await capture(swiftpmRunCommand(scratch), { cwd: swiftDir }))),
+        )
       })
-    }
+
+    const results: RuntimeResult[] = await Promise.all([node, browser, ...(swift ? [swift] : [])])
 
     if (record.targets.android) {
       for (const abi of Object.keys(record.targets.android.abis) as AndroidAbi[]) {
@@ -116,7 +116,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
           results.push({ runtime, status: 'skipped', note: 'experimental: pass --experimental to check it' })
           continue
         }
-        await settle(results, runtime, async () => {
+        results.push(await settle(runtime, async () => {
           const androidDir = join(root, runtime)
           await mkdir(androidDir)
           const output = await runAndroidConsumer({
@@ -130,7 +130,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
           return output === undefined
             ? { runtime, status: 'linked', note: 'linked against the packed library; pass --device <serial> to run it' }
             : judge(runtime, parseReport(output))
-        })
+        }))
       }
     }
 
@@ -145,7 +145,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
         })
       } else {
         const { simulator, reactNativeApp } = options
-        await settle(results, REACT_NATIVE_RUNTIME, async () =>
+        results.push(await settle(REACT_NATIVE_RUNTIME, async () =>
           judge(
             REACT_NATIVE_RUNTIME,
             await runReactNativeConsumer({
@@ -157,7 +157,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
               workDir: join(root, REACT_NATIVE_RUNTIME),
             }),
           ),
-        )
+        ))
       }
     }
     if (record.targets.nitro?.android && record.targets.android) {
@@ -172,7 +172,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
         })
       } else {
         const { device, reactNativeApp } = options
-        await settle(results, REACT_NATIVE_ANDROID_RUNTIME, async () =>
+        results.push(await settle(REACT_NATIVE_ANDROID_RUNTIME, async () =>
           judge(
             REACT_NATIVE_ANDROID_RUNTIME,
             await runReactNativeAndroidConsumer({
@@ -185,12 +185,12 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
               workDir: join(root, REACT_NATIVE_ANDROID_RUNTIME),
             }),
           ),
-        )
+        ))
       }
     }
     return results
   } finally {
-    if (options.keep) console.log(`swiftstitch verify: consumers kept in ${root}`)
+    if (options.keep) (options.log ?? console.log)(`swiftstitch verify: consumers kept in ${root}`)
     else await rm(root, { recursive: true, force: true })
   }
 }
@@ -246,10 +246,7 @@ async function runAndroidConsumer(options: {
   }
 }
 
-/**
- * A C++ caller that holds a `swift::Array` or a `swift::Optional` references
- * the Swift standard library itself, so it links the packed copy too.
- */
+// Not left to the product library: a caller that holds a `swift::Array` references the Swift standard library itself.
 export function swiftRuntimeLinkFlags(packedLibraries: readonly string[]): string[] {
   return packedLibraries.includes('libswiftCore.so') ? ['-lswiftCore'] : []
 }
@@ -281,6 +278,24 @@ export function formatResults(results: readonly RuntimeResult[]): string {
     }
   }
   return lines.join('\n')
+}
+
+export function formatResultsJson(results: readonly RuntimeResult[]): string {
+  const rows = results.map(result => {
+    const cases = 'cases' in result ? result.cases : []
+    const failing = cases.filter(row => row.status !== 'ok')
+    return {
+      runtime: result.runtime,
+      status: result.status,
+      ok: result.status === 'ok',
+      passed: cases.length - failing.length,
+      total: cases.length,
+      failing,
+      ...('note' in result && { note: result.note }),
+      ...('error' in result && { error: result.error }),
+    }
+  })
+  return JSON.stringify(rows, null, 2)
 }
 
 export function verified(results: readonly RuntimeResult[]): boolean {

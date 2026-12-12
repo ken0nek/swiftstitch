@@ -54,7 +54,6 @@ public func busiest(in week: Week) -> Agenda? {
     week.agendas().max { totalMinutes(of: $0.slots) < totalMinutes(of: $1.slots) }
 }
 
-/// Immutable, so an instance may be used from any thread.
 public final class Budget: Sendable {
     public let capacity: Double
 

@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join, normalize, sep } from 'node:path'
+import { contentType, listen, readJson } from '../listen.ts'
 
 export const BROWSER_RUNTIME = 'browser'
 
@@ -9,7 +11,6 @@ const REPORT_TIMEOUT_MS = 60_000
 
 type Report = { results?: Record<string, unknown>; error?: string }
 
-/** The fields of a `package.json` that say which file `import '<name>'` loads. */
 export interface EntryManifest {
   exports?: unknown
   module?: string
@@ -26,7 +27,7 @@ function conditionalTarget(target: unknown): string | undefined {
   if (typeof target === 'string') return target
   if (Array.isArray(target)) return target.map(conditionalTarget).find(found => found !== undefined)
   if (typeof target !== 'object' || target === null) return undefined
-  // Conditions match in key order, as in Node and in bundlers.
+  // The package's key order, not this set's: Node and bundlers match conditions in that order.
   for (const [condition, value] of Object.entries(target)) {
     if (!BROWSER_CONDITIONS.has(condition)) continue
     const found = conditionalTarget(value)
@@ -35,7 +36,6 @@ function conditionalTarget(target: unknown): string | undefined {
   return undefined
 }
 
-/** The file a package gives a browser for `import '<name>'`, as a bundler that sets the `browser` condition resolves it. */
 export function browserEntry(manifest: EntryManifest): string | undefined {
   const { exports } = manifest
   if (exports === undefined) return manifest.module ?? manifest.main
@@ -43,11 +43,6 @@ export function browserEntry(manifest: EntryManifest): string | undefined {
   return conditionalTarget(hasSubpaths ? (exports as Record<string, unknown>)['.'] : exports)
 }
 
-/**
- * An import map over the consumer's `node_modules`. A browser cannot resolve
- * a bare specifier, and the packed entry imports its WASI dependency by one,
- * so a page with no bundler needs this map.
- */
 export function importMap(manifests: Record<string, EntryManifest>): ImportMap {
   const imports: Record<string, string> = {}
   for (const [name, manifest] of Object.entries(manifests)) {
@@ -91,7 +86,6 @@ const BROWSER_PATHS = [
 ]
 const BROWSER_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge']
 
-/** A Chromium-family browser to run headless, or nothing when the machine has none. */
 export function findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean = existsSync): string | undefined {
   const named = env.SWIFTSTITCH_BROWSER
   if (named) {
@@ -112,11 +106,13 @@ export function browserCommand(options: { browser: string; url: string; profileD
   return [
     options.browser,
     '--headless=new',
-    // A profile of its own, so the run neither reads nor joins a browser the person has open.
+    // Not the default profile: the run would join a browser the person has open.
     `--user-data-dir=${options.profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-extensions',
+    // Not the login keychain: where HOME has none, a build machine for one, macOS opens a window that asks for it.
+    '--use-mock-keychain',
     options.url,
   ]
 }
@@ -135,13 +131,7 @@ async function installedManifests(nodeModules: string): Promise<Record<string, E
   return manifests
 }
 
-/**
- * Serves the directory the tarball was installed in from a local static
- * server, opens a page there in a headless browser, runs the case file in it
- * and returns what it reported.
- */
 export async function runBrowserConsumer(options: {
-  /** The consumer directory: `node_modules/` with the package installed, and `cases.mjs`. */
   consumerDir: string
   packageName: string
   browser: string
@@ -152,31 +142,27 @@ export async function runBrowserConsumer(options: {
 
   const reported = Promise.withResolvers<Report>()
   const missing: string[] = []
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(request) {
-      const { pathname } = new URL(request.url)
-      if (request.method === 'POST' && pathname === '/report') {
-        reported.resolve((await request.json()) as Report)
-        return new Response('ok')
-      }
-      const path = normalize(join(consumerDir, decodeURIComponent(pathname)))
-      const file = Bun.file(path)
-      if (!path.startsWith(consumerDir + sep) || !(await file.exists())) {
-        missing.push(pathname)
-        return new Response('not found', { status: 404 })
-      }
-      return new Response(file)
-    },
+  const server = await listen(async (request, response) => {
+    const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
+    if (request.method === 'POST' && pathname === '/report') {
+      reported.resolve((await readJson(request)) as Report)
+      response.end('ok')
+      return
+    }
+    const path = normalize(join(consumerDir, decodeURIComponent(pathname)))
+    const file = path.startsWith(consumerDir + sep) ? await stat(path).catch(() => undefined) : undefined
+    if (!file?.isFile()) {
+      missing.push(pathname)
+      response.writeHead(404).end('not found')
+      return
+    }
+    response.writeHead(200, { 'content-type': contentType(path) }).end(await readFile(path))
   })
 
   const profileDir = await mkdtemp(join(tmpdir(), 'swiftstitch-browser-'))
-  const browser = Bun.spawn(browserCommand({ browser: options.browser, url: `http://127.0.0.1:${server.port}/index.html`, profileDir }), {
-    stdin: 'ignore',
-    stdout: 'ignore',
-    stderr: 'ignore',
-  })
+  const [command, ...args] = browserCommand({ browser: options.browser, url: `http://127.0.0.1:${server.port}/index.html`, profileDir })
+  const browser = spawn(command, args, { stdio: 'ignore' })
+  const browserExited = new Promise(resolve => browser.once('close', resolve))
   try {
     const timeout = setTimeout(() => {
       const asked = missing.length > 0 ? `; it asked for ${missing.join(', ')}, which the package does not hold` : ''
@@ -187,8 +173,8 @@ export async function runBrowserConsumer(options: {
     return report.results
   } finally {
     browser.kill()
-    await browser.exited
-    server.stop(true)
-    await rm(profileDir, { recursive: true, force: true })
+    await browserExited
+    await server.close()
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 10 })
   }
 }

@@ -39,9 +39,7 @@ int main() {
   std::string counted;
   CalcCxx::countUp(3, [&](int64_t value) { counted += std::to_string(value); });
 
-  // Swift calls back from one of its own threads once the async core function returns.
   std::promise<int64_t> doubled;
-  // `double` in Swift: the header the Swift compiler writes gives a C++ keyword an underscore.
   CalcCxx::double_(21, [&](int64_t value) { doubled.set_value(value); });
 
   CalcCxx::SquareRootResult negative = CalcCxx::squareRoot(-1);
@@ -68,7 +66,6 @@ int main() {
   out += ",\"firstIndexMissing\":" + optional(CalcCxx::firstIndex(7, integers({5, 3, 1})));
   out += ",\"successor\":" + optional(CalcCxx::successor(swift::Optional<swift::Int>::some(41)));
   out += ",\"successorOfNothing\":" + optional(CalcCxx::successor(swift::Optional<swift::Int>::none()));
-  // A default value does not reach C++: the caller passes every argument.
   out += ",\"rounded\":" + number(CalcCxx::rounded(3.14159, 2));
   out += ",\"roundedToThree\":" + number(CalcCxx::rounded(3.14159, 3));
   std::printf("%s}\n", out.c_str());

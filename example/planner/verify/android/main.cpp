@@ -36,7 +36,6 @@ static std::string array(const swift::Array<Element>& values, Write write) {
 static Slot slot(int32_t start, int32_t length, const char* label, std::initializer_list<const char*> tags) {
   auto held = swift::Array<swift::String>::init();
   for (const char* tag : tags) held.append(swift::String(tag));
-  // Inside an optional or an array a string is Swift's own, built from a C string.
   auto named = label ? swift::Optional<swift::String>::some(swift::String(label)) : swift::Optional<swift::String>::none();
   return Slot::init(start, length, named, held);
 }
@@ -74,7 +73,6 @@ int main() {
   int ticks = 0;
   PlanningCxx::repeated(3, [&] { ticks += 1; });
 
-  // Swift calls back from one of its own threads once the async core function returns.
   std::promise<bool> free, taken;
   std::promise<double> load;
   PlanningCxx::isFree(slots, 700, [&](bool value) { free.set_value(value); });
@@ -86,13 +84,11 @@ int main() {
   std::string out = "{";
   out += "\"overlaps\":" + boolean(PlanningCxx::overlaps(standup, review));
   out += ",\"overlapsNot\":" + boolean(PlanningCxx::overlaps(standup, lunch));
-  // `union` in Swift: the header the Swift compiler writes gives a C++ keyword an underscore.
   out += ",\"union\":" + json(PlanningCxx::union_(standup, review));
   out += ",\"unionTakesTheSecondLabel\":" + json(PlanningCxx::union_(lunch, review));
   out += ",\"totalMinutes\":" + std::to_string(PlanningCxx::totalMinutes(slots));
   out += ",\"longest\":" + json(PlanningCxx::longest(slots));
   out += ",\"longestOfNone\":" + json(PlanningCxx::longest(none));
-  // A default value does not reach C++: the caller passes every argument.
   out += ",\"labels\":" + quoted(PlanningCxx::labels(slots, std::string(", "), swift::Optional<swift::String>::none(), false));
   out += ",\"labelsNumbered\":" +
          quoted(PlanningCxx::labels(slots, std::string(" / "), swift::Optional<swift::String>::some(swift::String("free")), true));

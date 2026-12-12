@@ -2,7 +2,7 @@
   "name": "calc",
   "version": "0.1.0",
   "wasm": { "product": "CalcWasm" },
-  "swiftpm": { "product": "CalcCore" },
+  "swiftpm": { "product": "CalcCore", "source": true },
   "android": {
     "product": "CalcCxx",
     "abis": ["arm64-v8a"],

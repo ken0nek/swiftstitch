@@ -30,4 +30,4 @@ int64_t HybridCounter::increment() {
   return core.increment();
 }
 
-} // namespace margelo::nitro::calc
+}

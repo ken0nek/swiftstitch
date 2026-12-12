@@ -60,7 +60,7 @@ Span fromSwift(const PlanningCxx::Span& value) {
   return Span(fromSwift(value.getFirst()), fromSwiftOptional<Slot>(value.getLast(), [](const auto& item) { return fromSwift(item); }), static_cast<double>(value.getCount()));
 }
 
-} // namespace
+}
 
 bool HybridPlanner::overlaps(const Slot& a, const Slot& b) {
   return PlanningCxx::overlaps(toSwift(a), toSwift(b));
@@ -165,4 +165,4 @@ std::optional<HybridAgendaSpecCxx> HybridPlanner::busiest(const HybridWeekSpecCx
   return fromSwiftOptional<HybridAgendaSpecCxx>(PlanningCxx::busiest(std::dynamic_pointer_cast<HybridWeek>(week.getNativeObject())->core), [](const auto& item) { return HybridAgendaSpecCxx::fromNative(std::make_shared<HybridAgenda>(item)); });
 }
 
-} // namespace margelo::nitro::planner
+}

@@ -12,7 +12,7 @@ const config = parseConfig({
   name: 'calc',
   version: '0.1.0',
   wasm: { product: 'CalcWasm' },
-  swiftpm: { product: 'CalcCore' },
+  swiftpm: { product: 'CalcCore', source: true },
   android: { product: 'CalcCxx', abis: ['arm64-v8a'], minSdk: 28 },
   nitro: { target: 'CalcCore' },
 })
@@ -184,4 +184,9 @@ test('the adapter registers the classes when the library loads, and the React pa
   expect(nitroAndroidPackagePath(module)).toBe('android/src/main/java/com/margelo/nitro/tide/table/NitroCalcPackage.kt')
   expect(nitroAndroidPackageSource(module)).toContain('package com.margelo.nitro.tide.table')
   expect(nitroAndroidPackageSource(module)).toContain('NitroCalcOnLoad.initializeNative()')
+})
+
+test('without the source nothing under swiftpm/ is listed', () => {
+  const closed = parseConfig({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, swiftpm: { product: 'CalcCore' } })
+  expect(composePackageJson(closed, packageToJs, ['wasm', 'swiftpm']).files).not.toContain('swiftpm/')
 })

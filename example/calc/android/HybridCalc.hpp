@@ -24,4 +24,4 @@ public:
   static void countUp(int64_t limit, const Callback<void(int64_t)>& body);
 };
 
-} // namespace margelo::nitro::calc
+}

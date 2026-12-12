@@ -49,7 +49,7 @@ Point fromSwift(const CalcCxx::Point& value) {
   return Point(value.getX(), value.getY());
 }
 
-} // namespace
+}
 
 int64_t HybridCalc::add(int64_t a, int64_t b) {
   return CalcCxx::add(a, b);
@@ -124,4 +124,4 @@ void HybridCalc::countUp(int64_t limit, const Callback<void(int64_t)>& body) {
   if (failure) std::rethrow_exception(failure);
 }
 
-} // namespace margelo::nitro::calc
+}

@@ -1,0 +1,182 @@
+import { expect, setDefaultTimeout, test } from 'bun:test'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runPack, type PackOptions } from '../src/pack'
+import { capture } from '../src/run'
+
+// Each pack runs npm, and on a busy machine two of them pass the default of five seconds.
+setDefaultTimeout(60_000)
+
+const fakeSwift = `#!/bin/sh
+case "$*" in
+  --version) echo "Swift version 6.4.3 (swift-6.4.3-RELEASE)" ;;
+  "sdk list") echo swift-6.4.3-RELEASE_wasm ;;
+  "package show-dependencies"*) cat "$(dirname "$0")/../dependencies.json" ;;
+  package*) exit 0 ;;
+  *) exit 1 ;;
+esac
+`
+
+const fixture = async () => JSON.parse(await readFile(join(import.meta.dir, 'fixtures/calc.BridgeJS.json'), 'utf8'))
+
+// What WebAssembly does to an integer argument, without a build.
+const instantiate = `export async function instantiate() {
+  return { exports: { addInt: (a, b) => ((a | 0) + (b | 0)) | 0, JSCounter: class { get step() {} set step(value) {} } } }
+}
+`
+
+interface Packed extends Awaited<ReturnType<typeof runPack>> {
+  printed: string[]
+  load: () => Promise<Record<string, any>>
+  read: (path: string) => Promise<string>
+}
+
+async function packed(options: Partial<PackOptions> & { skeleton?: unknown; graph?: string; bridge?: boolean; module?: string | Buffer; license?: string; swiftpm?: unknown }, body: (result: Packed) => Promise<void>): Promise<void> {
+  const { skeleton, graph, bridge = true, module = 'wasm '.repeat(100), license, swiftpm, ...packOptions } = options
+  const root = await mkdtemp(join(tmpdir(), 'swiftstitch-pack-run-'))
+  const { PATH, JAVASCRIPTKIT_WASM_OPT_EXEC } = process.env
+  const log = console.log
+  const printed: string[] = []
+  try {
+    const packageDir = join(root, 'package')
+    const output = join(packageDir, '.build/plugins/PackageToJS/outputs/Package')
+    await mkdir(join(output, 'platforms'), { recursive: true })
+    await mkdir(join(root, 'bin'))
+    await writeFile(join(root, 'bin/swift'), fakeSwift)
+    await chmod(join(root, 'bin/swift'), 0o755)
+    await writeFile(join(packageDir, 'swiftstitch.json'), JSON.stringify({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, swiftpm }))
+    await mkdir(join(packageDir, 'Sources/Calc'), { recursive: true })
+    await writeFile(join(packageDir, 'Sources/Calc/Calc.swift'), 'let secret = 1')
+    await writeFile(join(packageDir, 'Package.swift'), '')
+    await writeFile(join(output, 'package.json'), JSON.stringify({ exports: { './wasm': './CalcWasm.wasm' } }))
+    await writeFile(join(output, 'CalcWasm.wasm'), module)
+    await writeFile(join(output, 'instantiate.js'), instantiate)
+    await writeFile(join(output, 'platforms/node.js'), 'export async function defaultNodeSetup() {}')
+    if (bridge) await writeFile(join(output, 'bridge-js.js'), '')
+    await writeFile(join(packageDir, 'BridgeJS.json'), JSON.stringify(skeleton ?? (await fixture())))
+    await writeFile(join(output, '../minimake.json'), graph ?? JSON.stringify([{ inputs: [join(packageDir, 'BridgeJS.json')] }, { inputs: [] }]))
+    await mkdir(join(root, 'javascriptkit'))
+    await writeFile(join(root, 'javascriptkit/LICENSE'), 'MIT License, JavaScriptKit')
+    const javascriptkit = { identity: 'javascriptkit', name: 'JavaScriptKit', url: 'https://example.com/jsk.git', version: '0.65.0', path: join(root, 'javascriptkit'), dependencies: [] }
+    await writeFile(join(root, 'dependencies.json'), JSON.stringify({ dependencies: [javascriptkit] }))
+    if (license !== undefined) await writeFile(join(packageDir, 'LICENSE'), license)
+    process.env.PATH = `${join(root, 'bin')}:${PATH}`
+    delete process.env.JAVASCRIPTKIT_WASM_OPT_EXEC
+    console.log = (...args: unknown[]) => void printed.push(args.join(' '))
+    const result = await runPack({ packageDir, outDir: join(root, 'out'), experimental: false, ...packOptions })
+    const load = async () => {
+      await capture(['tar', '-xzf', result.tarball], { cwd: root })
+      return (await (await import(join(root, 'package/node.js'))).init()).exports
+    }
+    const read = (path: string) => capture(['tar', '-xzOf', result.tarball, `package/${path}`], { cwd: root })
+    await body({ ...result, printed, load, read })
+  } finally {
+    console.log = log
+    process.env.PATH = PATH
+    if (JAVASCRIPTKIT_WASM_OPT_EXEC !== undefined) process.env.JAVASCRIPTKIT_WASM_OPT_EXEC = JAVASCRIPTKIT_WASM_OPT_EXEC
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test('a plain pack does not measure Brotli, and its record has no such field', async () => {
+  await packed({}, async ({ record }) => {
+    expect(record.targets.wasm.bytes).toBe(500)
+    expect('brotli' in record.targets.wasm).toBe(false)
+  })
+})
+
+test('pack --brotli records the size at quality 11', async () => {
+  await packed({ brotli: true }, async ({ record }) => {
+    expect(record.targets.wasm.brotli?.quality).toBe(11)
+    expect(record.targets.wasm.brotli?.bytes).toBeGreaterThan(0)
+  })
+})
+
+test('a plain pack makes addInt(4294967297, 0) an error, where WebAssembly alone returns 1', async () => {
+  await packed({}, async ({ record, printed, load }) => {
+    const exports = await load()
+    expect(() => exports.addInt(4294967297, 0)).toThrow(new RangeError('addInt: a is 4294967297, not an integer from -2147483648 to 2147483647'))
+    expect(exports.addInt(2, 3)).toBe(5)
+    expect(record.targets.wasm.integerChecks).toBe(true)
+    expect(printed.join('\n')).not.toContain('integer checks')
+  })
+  await packed({ graph: '[]' }, async ({ load }) => {
+    expect((await load()).addInt(4294967297, 0)).toBe(1)
+  })
+})
+
+test('pack names a form the checks cannot read once, with the function, and checks the others', async () => {
+  const skeleton = await fixture()
+  skeleton.exported.functions[2].parameters[0].type = { caseEnum: { _0: 'Language' } }
+  await packed({ skeleton }, async ({ record, printed, load }) => {
+    const notices = printed.filter(line => line.includes('integer checks'))
+    expect(notices).toHaveLength(1)
+    expect(notices[0].split('\n').slice(1)).toEqual(['  greet: `name` is an enum'])
+    expect(record.targets.wasm.integersUnchecked).toEqual(['greet: `name` is an enum'])
+    const exports = await load()
+    expect(() => exports.addInt(4294967297, 0)).toThrow(RangeError)
+  })
+})
+
+test('a module with a bridge whose build lists no facade is not taken for one with nothing to check', async () => {
+  await packed({ graph: '[]' }, async ({ record, printed }) => {
+    expect(printed.filter(line => line.includes('every export'))).toHaveLength(1)
+    expect(record.targets.wasm.integersUnchecked).toHaveLength(1)
+  })
+  await packed({ graph: '[]', bridge: false }, async ({ record, printed }) => {
+    expect(printed.join('\n')).not.toContain('integer checks')
+    expect('integersUnchecked' in record.targets.wasm).toBe(false)
+  })
+})
+
+test('a build whose facades cannot be found still packs, and says nothing is checked', async () => {
+  await packed({ graph: '{' }, async ({ record, printed, load }) => {
+    expect(printed.filter(line => line.includes('every export'))).toHaveLength(1)
+    expect(record.targets.wasm.integerChecks).toBe(false)
+    expect((await load()).addInt(2, 3)).toBe(5)
+  })
+})
+
+const customSection = (name: string, body: string) => [0, name.length + body.length + 1, name.length, ...Buffer.from(name + body)]
+const moduleWith = (name: string) => Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...customSection(name, `${homedir()}/A.swift`)])
+
+test('the paths the compiler leaves in the debug sections do not reach the tarball, and the record has the size that ships', async () => {
+  await packed({ module: moduleWith('.debug_str') }, async ({ record }) => {
+    expect(record.targets.wasm.bytes).toBe(8)
+  })
+})
+
+test('a home path anywhere else stops pack before there is a tarball', async () => {
+  const pack = packed({ module: moduleWith('other') }, async () => {})
+  await expect(pack).rejects.toThrow(`wasm/CalcWasm.wasm: ${homedir()}/A.swift`)
+})
+
+test("the tarball holds the author's license and JavaScriptKit's, and package.json points at the first", async () => {
+  await packed({ license: 'MIT License, the author' }, async ({ printed, read }) => {
+    expect(await read('LICENSE')).toBe('MIT License, the author')
+    expect(await read('THIRD-PARTY-LICENSES.txt')).toContain('MIT License, JavaScriptKit')
+    expect(JSON.parse(await read('package.json')).license).toBe('SEE LICENSE IN LICENSE')
+    expect(printed.join('\n')).not.toContain('no license file')
+  })
+})
+
+test('a package with no license still packs, says so once, and claims none', async () => {
+  await packed({}, async ({ printed, read }) => {
+    expect(printed.filter(line => line.includes('no license file'))).toHaveLength(1)
+    expect('license' in JSON.parse(await read('package.json'))).toBe(false)
+    expect(await read('THIRD-PARTY-LICENSES.txt')).toContain('MIT License, JavaScriptKit')
+  })
+})
+
+test('pack says whether the Swift source is in the tarball, and it is there only when it says so', async () => {
+  const files = async ({ tarball }: Packed) => (await capture(['tar', '-tzf', tarball], { cwd: tmpdir() })).split('\n').filter(path => path.endsWith('.swift'))
+  await packed({ swiftpm: { product: 'Calc' } }, async result => {
+    expect(result.printed.filter(line => line.includes('your Swift source is not in the package'))).toHaveLength(1)
+    expect(await files(result)).toEqual([])
+  })
+  await packed({ swiftpm: { product: 'Calc', source: true } }, async result => {
+    expect(result.printed.filter(line => line.includes('the package holds your Swift source'))).toHaveLength(1)
+    expect((await files(result)).sort()).toEqual(['package/swiftpm/calc/Package.swift', 'package/swiftpm/calc/Sources/Calc/Calc.swift'])
+  })
+})

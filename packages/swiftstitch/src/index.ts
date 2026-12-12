@@ -1,2 +1,2 @@
-export { runPack, type PackOptions, type PackResult } from './pack'
-export { runVerify, formatResults, verified, type VerifyOptions, type RuntimeResult } from './verify'
+export { runPack, type PackOptions, type PackResult } from './pack/index.ts'
+export { runVerify, formatResults, verified, type VerifyOptions, type RuntimeResult } from './verify/index.ts'

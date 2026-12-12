@@ -1,25 +1,17 @@
-/**
- * Reads the skeleton JavaScriptKit's BridgeJS plugin writes for a `@JS`
- * target (`BridgeJS.json`), as of JavaScriptKit 0.65.0. The file has no
- * version field and is BridgeJS's own linking format, so the reader refuses
- * what it does not know by name instead of reading past it.
- */
+// An unknown key or type is an error, never skipped: BridgeJS.json has no version field, so a skip would
+// emit an adapter that silently lacks an export.
 
 export type SkeletonType =
   | { kind: 'integer'; swiftName: string }
   | { kind: 'double' | 'float' | 'string' | 'bool' | 'void' }
   | { kind: 'struct'; name: string }
-  /** An instance of a `@JS` class. */
   | { kind: 'class'; name: string }
   | { kind: 'array'; element: SkeletonType }
-  /** `absence` is what JavaScript holds for `nil` through the facade. */
   | { kind: 'optional'; wrapped: SkeletonType; absence: 'null' | 'undefined' }
   | { kind: 'closure'; parameters: SkeletonType[]; returnType: SkeletonType; isAsync: boolean; isThrows: boolean }
-  /** A type BridgeJS has and this reader does not model. */
   | { kind: 'unsupported'; discriminator: string }
 
 export interface SkeletonParameter {
-  /** The argument label; absent when the Swift parameter has none (`_`). */
   label?: string
   name: string
   type: SkeletonType
@@ -27,14 +19,11 @@ export interface SkeletonParameter {
 }
 
 export type SkeletonDefault =
-  /** The value as JavaScript source. */
   | { kind: 'literal'; js: string }
-  /** A default BridgeJS has and this reader does not model. */
   | { kind: 'unsupported'; discriminator: string }
 
 export interface SkeletonFunction {
   name: string
-  /** The name JavaScript sees. */
   jsName: string
   parameters: SkeletonParameter[]
   returnType: SkeletonType
@@ -59,7 +48,6 @@ export interface Skeleton {
   functions: SkeletonFunction[]
   structs: SkeletonStruct[]
   classes: SkeletonClass[]
-  /** Exports the skeleton holds that this reader leaves out, each named. */
   notRead: string[]
 }
 
@@ -67,7 +55,6 @@ const EXPORTED_KEYS = new Set(['functions', 'classes', 'enums', 'structs', 'prot
 
 const SIMPLE_TYPES = new Set(['double', 'float', 'string', 'bool', 'void'] as const)
 
-/** Every case of BridgeJS's `BridgeType` at 0.65.0 that the reader does not model. */
 const OTHER_DISCRIMINATORS = new Set([
   'jsObject',
   'jsValue',

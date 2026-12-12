@@ -1,8 +1,8 @@
-import type { PackConfig, Target } from './config'
+import { CONFIG_FILE, type PackConfig, type Target } from './config.ts'
+import { THIRD_PARTY_FILE, type Licenses } from './licenses.ts'
 
 export const PACK_RECORD_FILE = 'swiftstitch-pack.json'
 export const WASM_DIR = 'wasm'
-/** The module `emit` writes when the facade takes an integer WebAssembly would wrap; `pack` ships it when the package has one. */
 export const WASM_CHECKS_FILE = 'wasm-checks.js'
 export const BROWSER_ENTRY_FILE = 'browser.js'
 
@@ -14,6 +14,7 @@ interface EntryPoint {
 export interface PackedPackageJson {
   name: string
   version: string
+  license?: string
   type: 'module'
   exports: {
     '.': { 'react-native'?: { default: string }; node: EntryPoint; browser: EntryPoint; default: EntryPoint }
@@ -27,11 +28,8 @@ export interface PackedPackageJson {
   swiftpmConfig?: { name: string; dependencies: string[] }
 }
 
-/** What the packed `package.json` needs to know about the Nitro module. */
 export interface NitroPackage {
-  /** `apple.moduleName` in `nitro.json`: the Swift package, its library product and the podspec. */
   moduleName: string
-  /** The version of the nitrogen that generated the bindings. */
   version: string
 }
 
@@ -39,12 +37,16 @@ export const NITRO_ENTRY_FILE = 'react-native.js'
 export const NITRO_SOURCE_PATHS = ['nitro.json', 'specs', 'apple', NITRO_ENTRY_FILE] as const
 const NITRO_PEERS = ['nitro-core', 'react-native-nitro-modules'] as const
 
-/** Where the author's Swift package sits in the tarball; SwiftPM names a path dependency after this directory. */
 export function swiftPackageDir(config: PackConfig): string {
   return `swiftpm/${config.name.split('/').at(-1)}`
 }
 
-/** The fields of the `package.json` PackageToJS writes that the packed one is built from. */
+export function sourceNotice(config: PackConfig): string {
+  return config.swiftpm?.source
+    ? `swiftstitch pack: the package holds your Swift source, Package.swift and all of Sources/, and everyone who installs it can read it. To leave it out, set \`swiftpm.source\` to false in ${CONFIG_FILE}.`
+    : `swiftstitch pack: your Swift source is not in the package. To ship it, set \`swiftpm.source\` to true in ${CONFIG_FILE}.`
+}
+
 export interface PackageToJsManifest {
   exports?: Record<string, unknown>
   dependencies?: Record<string, string>
@@ -55,7 +57,7 @@ export function composePackageJson(
   packageToJs: PackageToJsManifest,
   targets: readonly Target[],
   nitro?: NitroPackage,
-  options: { integerChecks?: boolean } = {},
+  options: { integerChecks?: boolean; licenses?: Licenses } = {},
 ): PackedPackageJson {
   const browser: EntryPoint = {
     types: `./${WASM_DIR}/index.d.ts`,
@@ -63,12 +65,14 @@ export function composePackageJson(
   }
   const files = ['node.js', 'node.d.ts', `${WASM_DIR}/`, PACK_RECORD_FILE]
   if (options.integerChecks) files.push(BROWSER_ENTRY_FILE, WASM_CHECKS_FILE)
-  if (targets.includes('swiftpm')) files.push('swiftpm/')
+  if (options.licenses) files.push(...options.licenses.author, THIRD_PARTY_FILE)
+  if (targets.includes('swiftpm') && config.swiftpm?.source) files.push('swiftpm/')
   if (targets.includes('android')) files.push('android/')
 
   const manifest: PackedPackageJson = {
     name: config.name,
     version: config.version,
+    ...(options.licenses?.field && { license: options.licenses.field }),
     type: 'module',
     exports: {
       '.': {
@@ -84,23 +88,18 @@ export function composePackageJson(
   if (!targets.includes('nitro')) return manifest
   if (!nitro) throw new Error('nitro was selected but no Nitro module was described')
 
-  // Conditions match in key order, and Metro asserts `default` too, so `react-native` goes first.
+  // First, not last: conditions match in key order, and Metro asserts `default` too.
   manifest.exports['.'] = { 'react-native': { default: `./${NITRO_ENTRY_FILE}` }, ...manifest.exports['.'] }
   manifest.imports = { '#nitro/*': './nitrogen/generated/shared/javascript/*.cjs' }
   files.push(NITRO_ENTRY_FILE, 'Package.swift', `${nitro.moduleName}.podspec`, 'nitrogen/generated/', 'apple/', 'specs/')
-  // Optional, or `npm install` in a Node consumer installs React Native to satisfy them.
+  // Not plain peers: `npm install` in a Node consumer would install React Native to satisfy them.
   manifest.peerDependencies = Object.fromEntries(NITRO_PEERS.map(name => [name, nitro.version]))
   manifest.peerDependenciesMeta = Object.fromEntries(NITRO_PEERS.map(name => [name, { optional: true as const }]))
   manifest.swiftpmConfig = { name: nitro.moduleName, dependencies: ['react-native-nitro-modules'] }
   return manifest
 }
 
-/**
- * The Swift package React Native links. It builds the core target from the
- * author's sources and leaves the rest of the author's manifest out, so an
- * app resolves no dependency of the other targets. nitrogen appends
- * `addNitrogenTargets` to it.
- */
+// Not the author's manifest: an app would resolve the dependencies of every other target, JavaScriptKit among them.
 export function nitroPackageManifestSource(options: { moduleName: string; target: string; swiftPackageDir: string }): string {
   return `// swift-tools-version: 6.4
 import PackageDescription
@@ -127,7 +126,7 @@ Pod::Spec.new do |s|
   s.version = package["version"]
   s.summary = package["name"]
   s.homepage = "https://www.npmjs.com/package/#{package["name"]}"
-  s.license = "UNLICENSED"
+  s.license = package["license"] || "UNLICENSED"
   s.authors = package["name"]
   s.source = { :path => "." }
   s.ios.deployment_target = "16.0"
@@ -140,8 +139,7 @@ export function wasmFileName(config: PackConfig, packageToJs: PackageToJsManifes
   return typeof exported === 'string' ? exported.replace(/^\.\//, '') : `${config.wasm.product}.wasm`
 }
 
-// Not PackageToJS's `--default-platform node`: it writes this same body into the one `index.js`,
-// and the `browser` and `default` conditions point at that file.
+// Not PackageToJS's `--default-platform node`: it writes the one `index.js` that `browser` and `default` point at.
 export function nodeEntrySource(options: { integerChecks?: boolean } = {}): string {
   if (!options.integerChecks) {
     return `import { instantiate } from './${WASM_DIR}/instantiate.js'
@@ -163,7 +161,6 @@ export async function init(options) {
 `
 }
 
-/** The browser entry when the package has integer checks: PackageToJS's own entry, with its exports checked. */
 export function browserEntrySource(): string {
   return `import { init as initWasm } from './${WASM_DIR}/index.js'
 import { checkedExports } from './${WASM_CHECKS_FILE}'
@@ -183,23 +180,16 @@ export declare function init(options?: DefaultNodeSetupOptions): ReturnType<type
 `
 }
 
-/** What the Android half of the Nitro module is built from: names from `nitro.json`, and what `pack` built for Android. */
 export interface NitroAndroidModule {
-  /** `android.cxxLibName` in `nitro.json`: the CMake library, and what `System.loadLibrary` takes. */
   cxxLibName: string
-  /** `android.namespace` in `nitro.json`, under `com.margelo.nitro`. */
   namespace: string[]
-  /** `cxxNamespace` in `nitro.json`, under `margelo::nitro`. */
   cxxNamespace: string[]
-  /** The C++ sources of the package's Hybrid classes, as file names. */
   sources: string[]
   abis: string[]
-  /** Per ABI the same set: the Swift library first, then the Swift runtime libraries, as file names. */
   libraries: string[]
   minSdk: number
 }
 
-/** Where the package keeps the C++ Hybrid classes Nitro calls on Android, and where they sit in the tarball's Gradle module. */
 export const NITRO_ANDROID_SOURCE_DIR = 'android'
 export const NITRO_ANDROID_STAGED_SOURCE_DIR = 'android/src/main/cpp'
 
@@ -222,16 +212,14 @@ include(\${CMAKE_CURRENT_SOURCE_DIR}/../nitrogen/generated/android/${module.cxxL
 
 target_include_directories(${module.cxxLibName} PRIVATE src/main/cpp include)
 
-# The Swift library and the Swift runtime libraries it needs, as they were built for each ABI.
 foreach(library ${libraries.join(' ')})
   add_library(\${library} SHARED IMPORTED)
   set_target_properties(\${library} PROPERTIES IMPORTED_LOCATION "\${CMAKE_CURRENT_SOURCE_DIR}/\${ANDROID_ABI}/lib\${library}.so")
 endforeach()
 
 find_library(LOG_LIB log)
-# c++_shared is named, and before the Swift libraries: libswiftCore.so exports its own type information for
-# std::exception, and the library named first is the one a symbol binds to. With Swift's copy first, a
-# catch (const std::exception&) here no longer matches a std::runtime_error.
+# c++_shared stays before the Swift libraries: libswiftCore.so exports its own type information for std::exception,
+# and with that copy first a catch (const std::exception&) here no longer matches a std::runtime_error.
 target_link_libraries(${module.cxxLibName} \${LOG_LIB} android c++_shared ${libraries.join(' ')})
 `
 }
@@ -245,7 +233,7 @@ export function nitroAndroidGradleSource(module: NitroAndroidModule): string {
   }
 
   dependencies {
-    classpath "com.android.tools.build:gradle:9.3.1"
+    classpath "com.android.tools.build:gradle:9.5.3"
   }
 }
 
@@ -315,7 +303,7 @@ dependencies {
 }
 
 export function nitroAndroidGradlePropertiesSource(module: NitroAndroidModule): string {
-  return [`${module.cxxLibName}_compileSdkVersion=36`, `${module.cxxLibName}_targetSdkVersion=36`, `${module.cxxLibName}_ndkVersion=30.0.16248370`, ''].join('\n')
+  return [`${module.cxxLibName}_compileSdkVersion=37`, `${module.cxxLibName}_targetSdkVersion=37`, `${module.cxxLibName}_ndkVersion=30.0.16248370`, ''].join('\n')
 }
 
 export function nitroAndroidAdapterSource(module: NitroAndroidModule, appleModuleName: string): string {

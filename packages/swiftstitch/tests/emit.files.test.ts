@@ -1,5 +1,7 @@
 import { test, expect } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { emitFiles, runEmit } from '../src/emit'
 import { parseConfig } from '../src/pack/config'
@@ -15,7 +17,6 @@ const emitted = (name: string) => emitFiles(fixture(name), parseConfig(exampleCo
 
 test('writes the Nitro and Android adapter files for the example', () => {
   expect(emitted('calc').map(file => file.path)).toEqual([
-    'wasm-checks.js',
     'specs/Calc.nitro.ts',
     'apple/HybridCalc.swift',
     'specs/Counter.nitro.ts',
@@ -33,7 +34,6 @@ test('writes the Nitro and Android adapter files for the example', () => {
 
 test('names every file after the package it is run on, a scoped one too', () => {
   expect(emitted('planner').map(file => file.path)).toEqual([
-    'wasm-checks.js',
     'specs/Planner.nitro.ts',
     'apple/HybridPlanner.swift',
     'specs/Agenda.nitro.ts',
@@ -57,7 +57,6 @@ test('names every file after the package it is run on, a scoped one too', () => 
   ])
 })
 
-// Each example's adapters are emitted files, committed. This is what keeps them the emitter's output.
 for (const name of ['calc', 'planner']) {
   for (const file of emitted(name)) {
     test(`example/${name}/${file.path} is what emit writes`, () => {
@@ -69,11 +68,21 @@ for (const name of ['calc', 'planner']) {
 test('writes only the files of a configured target', () => {
   const { nitro: _nitro, ...withoutNitro } = exampleConfig('calc')
   const paths = (config: unknown) => emitFiles(fixture('calc'), parseConfig(config), nitroNames('calc')).map(file => file.path)
-  expect(paths(withoutNitro).filter(path => !path.startsWith('Sources/'))).toEqual(['wasm-checks.js'])
+  expect(paths(withoutNitro).filter(path => !path.startsWith('Sources/'))).toEqual([])
   const { android: _android, ...withoutAndroid } = exampleConfig('calc')
   expect(paths(withoutAndroid).some(path => path.startsWith('Sources/'))).toBe(false)
 })
 
 test('emit is refused without --experimental', async () => {
   await expect(runEmit({ packageDir: exampleDir('calc'), experimental: false })).rejects.toThrow(/experimental.*--experimental/s)
+})
+
+test('emit on a package with neither target says it has nothing to write', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'swiftstitch-emit-'))
+  try {
+    await writeFile(join(dir, 'swiftstitch.json'), JSON.stringify({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, emit: { facade: 'CalcJS', core: 'CalcCore' } }))
+    await expect(runEmit({ packageDir: dir, experimental: true })).rejects.toThrow('no nitro or android block')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

@@ -2,11 +2,6 @@ import { isDeepStrictEqual } from 'node:util'
 
 export type Runtime = 'node' | 'browser' | 'swiftpm' | `android-${string}` | 'react-native-ios' | 'react-native-android'
 
-/**
- * One case's expected value: a JSON value every runtime must report, or
- * `{ "byRuntime": { "<runtime>": value } }` for a known per-runtime difference.
- * A runtime absent from `byRuntime` must not report the case.
- */
 export type ExpectedTable = Record<string, unknown>
 
 export type CaseResult =

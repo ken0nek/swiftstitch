@@ -22,4 +22,4 @@ public:
   PlanningCxx::Week core;
 };
 
-} // namespace margelo::nitro::planner
+}

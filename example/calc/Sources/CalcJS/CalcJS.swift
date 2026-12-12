@@ -1,8 +1,7 @@
 import CalcCore
 import JavaScriptKit
 
-// BridgeJS rejects a type from another target in an exported signature
-// ("Unsupported type"), so the facade declares its own copy of each boundary type.
+// Not CalcCore's `Point`: BridgeJS rejects a type of another target in an exported signature.
 @JS public struct JSPoint {
     public var x: Double
     public var y: Double
@@ -26,8 +25,7 @@ import JavaScriptKit
 
 @JS public func double(_ n: Int64) async -> Int64 { await CalcCore.double(n) }
 
-// BridgeJS exports only `throws(JSException)`, and that type aborts off Wasm,
-// so the core keeps its own typed error and the facade translates it here.
+// Not thrown by the core itself: `JSException` is the only error BridgeJS exports, and it aborts off Wasm.
 @JS public func squareRoot(_ x: Double) throws(JSException) -> Double {
     do throws(CalcError) {
         return try CalcCore.squareRoot(x)

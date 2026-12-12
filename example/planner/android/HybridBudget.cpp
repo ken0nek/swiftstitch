@@ -47,7 +47,7 @@ Slot fromSwift(const PlanningCxx::Slot& value) {
   return Slot(static_cast<double>(value.getStart()), static_cast<double>(value.getLength()), fromSwiftOptional<std::string>(value.getLabel(), [](const auto& item) { return std::string(item); }), fromSwiftArray<std::string>(value.getTags(), [](const auto& item) { return std::string(item); }));
 }
 
-} // namespace
+}
 
 HybridBudget::HybridBudget(double capacity) : core(PlanningCxx::Budget::init(capacity)) {}
 
@@ -63,4 +63,4 @@ Promise<double> HybridBudget::spent(const std::vector<Slot>& slots) {
   return promise;
 }
 
-} // namespace margelo::nitro::planner
+}

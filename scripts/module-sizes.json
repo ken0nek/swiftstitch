@@ -1,0 +1,5 @@
+{
+  "calc": { "linked": 1581487, "wasm-opt": 1049429 },
+  "planner": { "linked": 1592455, "wasm-opt": 1060438 },
+  "new": { "linked": 1574920, "wasm-opt": 1045283 }
+}

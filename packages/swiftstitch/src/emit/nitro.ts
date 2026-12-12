@@ -11,7 +11,7 @@ import {
   type ModelParameter,
   type ModelType,
   type Surface,
-} from './model'
+} from './model.ts'
 
 export function hybridClassName(object: ModelObject): string {
   return `Hybrid${object.name}`
@@ -24,7 +24,7 @@ function specType(type: ModelType): string {
     case 'closure':
       return `(${type.parameters.map((parameter, index) => `arg${index}: ${specType(parameter)}`).join(', ')}) => void`
     case 'optional':
-      // Not `| null`: nitrogen gives Swift a variant for that, and an optional for `undefined`.
+      // Not `| null`: nitrogen gives Swift a variant for that, and an optional only for `undefined`.
       return `${specType(type.wrapped)} | undefined`
     case 'int64':
       return type.swiftName
@@ -52,10 +52,8 @@ function specParameters(parameters: readonly { name: string; type: ModelType }[]
   return parameters.map(parameter => `${cxxSafe(parameter.name)}: ${specType(parameter.type)}`).join(', ')
 }
 
-/** The spec nitrogen reads: one `export declare class` per file, in the decorator form of Nitro v1. */
 export function nitroSpecSource(model: Model, object: ModelObject, options: { android?: boolean } = {}): string {
   const isFunctions = object === model.functions
-  // Every interface is declared once, in the first spec, and the other specs import it.
   const owner = model.functions ?? model.classes[0]
   const fieldTypes = object === owner ? model.structs.flatMap(struct => struct.fields.flatMap(field => typesWithin(field.type))) : []
   const used = [...typesOf(object), ...fieldTypes]
@@ -79,7 +77,7 @@ export function nitroSpecSource(model: Model, object: ModelObject, options: { an
 
   lines.push(
     `@Apple({ language: 'swift', implementation: { className: '${hybridClassName(object)}' } })`,
-    // Not `language: 'swift'`: nitrogen takes Kotlin or C++ on Android, so a C++ class stands between Nitro and Swift.
+    // Not `language: 'swift'`: on Android nitrogen takes only Kotlin or C++.
     ...(options.android
       ? [`@Android({ language: 'c++', implementation: { className: '${hybridClassName(object)}', include: '"${hybridClassName(object)}.hpp"' } })`]
       : []),
@@ -127,13 +125,10 @@ function nitroSurface(model: Model): Surface {
       return converts(type) ? `Double(${e})` : e
     },
     closureType: swiftTypes => `any Callback<(${swiftTypes.join(', ')}), Void>`,
-    // The core's closure cannot throw and JavaScript's can: the first error is kept, the later calls are
-    // skipped, and the method throws it once the core returns.
     callClosure: (callee, args) => `if failure == nil { do { try ${callee}.callSync(${args.join(', ')}) } catch { failure = error } }`,
   })
 }
 
-/** Wrapping a core instance in its Hybrid object can throw, because the base initializer nitrogen generates does. */
 function wrapsAnInstance(type: ModelType): boolean {
   return typesWithin(type).some(inner => inner.kind === 'class')
 }
@@ -158,12 +153,11 @@ function hybridMethodSource(method: ModelMethod, callee: string, isStatic: boole
       ]
   const signature = `  ${isStatic ? 'static ' : ''}func ${cxxSafe(method.name)}(${parameters}) throws -> `
   if (!method.isAsync) return [`${signature}${returnType} {`, ...body.map(line => `    ${line}`), '  }']
-  // Not an implicit `self`: the Hybrid object is not Sendable, and the closure runs on a Task. The core's class has to be.
+  // Not an implicit `self`: the Hybrid object is not Sendable, and the app's Xcode build refuses to send it to a Task.
   const capture = isStatic ? '' : ' [core] in'
   return [`${signature}any Promise<${returnType}> {`, `    return .async {${capture}`, ...body.map(line => `      ${line}`), '    }', '  }']
 }
 
-/** The Swift class that conforms to the protocol nitrogen generates from the spec, and forwards to the core. */
 export function hybridSwiftSource(model: Model, object: ModelObject): string {
   const surface = nitroSurface(model)
   const isFunctions = object === model.functions
@@ -185,7 +179,7 @@ export function hybridSwiftSource(model: Model, object: ModelObject): string {
     members.push(
       [`  let core: ${model.core}.${object.name}`],
       [
-        // With no parameters this is the initializer the generated base class already has.
+        // Without `override` a parameterless init does not compile: the generated base class already has it.
         `  ${initializer.length === 0 ? 'override ' : ''}init(${parameters}) throws {`,
         `    core = ${model.core}.${object.name}(${args.join(', ')})`,
         '    try super.init()',
@@ -214,11 +208,6 @@ export function hybridSwiftSource(model: Model, object: ModelObject): string {
   return lines.join('\n')
 }
 
-/**
- * A facade value as nitrogen's JavaScript takes it (`toNative`), or the other way.
- * They differ where an optional is `null` through the facade: Nitro's is `undefined`.
- * `e` is a name, so it may appear more than once.
- */
 function entryValue(model: Model, direction: 'toNative' | 'fromNative', type: ModelType, e: string): string {
   const absent = direction === 'toNative' ? 'undefined' : 'null'
   switch (type.kind) {
@@ -246,7 +235,6 @@ function entryValue(model: Model, direction: 'toNative' | 'fromNative', type: Mo
   }
 }
 
-/** `call` with its value converted for the facade; where the value is needed twice it is bound to a name first. */
 function entryResult(model: Model, type: ModelType, call: string, isAsync = false): string {
   const result = entryValue(model, 'fromNative', type, 'result')
   if (result === 'result') return call
@@ -259,7 +247,6 @@ function entryParameters(parameters: readonly ModelParameter[]): string {
   return parameters.map(parameter => (parameter.defaultValue === undefined ? parameter.name : `${parameter.name} = ${parameter.defaultValue}`)).join(', ')
 }
 
-/** A JavaScript function that takes the facade's arguments, with its defaults, and forwards to `callee`. */
 function entryFunction(model: Model, method: ModelMethod, callee: string): { parameters: string; call: string } {
   const args = method.parameters.map(parameter => entryValue(model, 'toNative', parameter.type, parameter.name)).join(', ')
   return {
@@ -268,11 +255,6 @@ function entryFunction(model: Model, method: ModelMethod, callee: string): { par
   }
 }
 
-/**
- * The entry for the `react-native` export condition. It gives `exports` the
- * shape the facade has on the other JavaScript runtimes: free functions under
- * the facade's names, and each class under the facade's name with `release()`.
- */
 export function reactNativeEntrySource(model: Model): string {
   const objects = [...(model.functions ? [model.functions] : []), ...model.classes]
   const lines = [`// ${GENERATED_BY(model)}`, ...objects.map(object => `import { ${object.name} } from '#nitro/${object.name}'`), '']
@@ -286,7 +268,7 @@ export function reactNativeEntrySource(model: Model): string {
       `    this.native = new ${cls.name}(${args})`,
       '  }',
       '',
-      // What a function returns is Nitro's object; this gives it the facade's class without constructing another.
+      // Not `new`: it would construct a second native object beside the one the function returned.
       '  static wrap(native) {',
       `    const wrapped = Object.create(${cls.facadeName}.prototype)`,
       '    wrapped.native = native',

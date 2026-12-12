@@ -26,4 +26,4 @@ public:
   static std::optional<HybridAgendaSpecCxx> busiest(const HybridWeekSpecCxx& week);
 };
 
-} // namespace margelo::nitro::planner
+}

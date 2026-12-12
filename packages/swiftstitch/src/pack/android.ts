@@ -1,18 +1,17 @@
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { capture, run } from '../run'
-import type { AssembleInput } from './assemble'
-import { androidBuildCommand, androidScratchPath, neededLibraries } from './builders'
-import { androidArch, type AndroidAbi, type PackConfig } from './config'
+import { DOCTOR_HINT, capture, run } from '../run.ts'
+import type { AssembleInput } from './assemble.ts'
+import { androidBuildCommand, androidScratchPath, androidStripCommand, neededLibraries } from './builders.ts'
+import { androidArch, type AndroidAbi, type PackConfig } from './config.ts'
 
 type AndroidArtifacts = NonNullable<AssembleInput['android']>[number]
 
-/** The NDK's host tool directory, from `ANDROID_NDK_HOME`. */
 export async function ndkBin(): Promise<string> {
   const ndk = process.env.ANDROID_NDK_HOME
-  if (!ndk) throw new Error('ANDROID_NDK_HOME is not set; the android target needs the NDK the Swift SDK for Android names')
+  if (!ndk) throw new Error('ANDROID_NDK_HOME is not set; the android target needs the NDK the Swift SDK for Android names\n' + DOCTOR_HINT)
   const prebuilt = join(ndk, 'toolchains/llvm/prebuilt')
   const hosts = existsSync(prebuilt) ? await readdir(prebuilt) : []
   if (hosts.length !== 1) throw new Error(`ANDROID_NDK_HOME=${ndk} has no single host toolchain under toolchains/llvm/prebuilt`)
@@ -39,7 +38,8 @@ export async function buildAndroid(options: {
 }): Promise<AndroidArtifacts[]> {
   const android = options.config.android
   if (!android) return []
-  const readelf = join(await ndkBin(), 'llvm-readelf')
+  const bin = await ndkBin()
+  const readelf = join(bin, 'llvm-readelf')
 
   const artifacts: AndroidArtifacts[] = []
   for (const abi of android.abis) {
@@ -48,7 +48,12 @@ export async function buildAndroid(options: {
       { cwd: options.packageDir },
     )
     const scratch = androidScratchPath(options.packageDir, abi)
-    const product = await findFile(scratch, `lib${android.product}.so`)
+    const linked = await findFile(scratch, `lib${android.product}.so`)
+    // Not under `scratch`: the next `findFile` would take the copy for the build's own.
+    const strippedDir = join(options.packageDir, '.build/swiftstitch-android', abi)
+    await mkdir(strippedDir, { recursive: true })
+    const product = join(strippedDir, `lib${android.product}.so`)
+    await capture(androidStripCommand({ ndkBin: bin, library: linked, stripped: product }), { cwd: options.packageDir })
     const header = await findFile(scratch, `${android.product}-Swift.h`)
     const runtimeDir = swiftRuntimeDir(options.sdk, abi)
 

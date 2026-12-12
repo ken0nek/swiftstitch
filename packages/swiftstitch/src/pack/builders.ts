@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { androidTriple, type AndroidAbi } from './config'
+import { DOCTOR_HINT } from '../run.ts'
+import { androidTriple, type AndroidAbi } from './config.ts'
 
 export function swiftVersion(versionOutput: string): string {
   const match = versionOutput.match(/Swift version (\d+\.\d+(?:\.\d+)?)/)
@@ -16,12 +17,7 @@ export function installedSdks(listOutput: string): string[] {
   return listOutput.split('\n').filter(line => /^\S+_\S+$/.test(line))
 }
 
-/**
- * The SDK id named after the `swift` on `PATH`, or an error that says where
- * the id came from when no such SDK is installed.
- */
 export function derivedSdkId(options: {
-  /** The first line of `swift --version`. */
   toolchain: string
   platform: 'wasm' | 'android'
   installed: readonly string[]
@@ -37,6 +33,7 @@ export function derivedSdkId(options: {
         ? `Installed for ${options.platform}: ${candidates.join(', ')}`
         : `For ${options.platform} none is installed (see \`swift sdk list\`).`,
       `Run with the toolchain an installed SDK is named after (\`TOOLCHAINS=<toolchain id>\`), or pass \`--${options.platform}-sdk <id>\`, which hands SwiftPM that id as it is.`,
+      DOCTOR_HINT,
     ].join('\n'),
   )
 }
@@ -65,11 +62,7 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
-/**
- * The `wasm-opt` PackageToJS will run, found by its own rule: the file
- * `JAVASCRIPTKIT_WASM_OPT_EXEC` names when it is executable, then `PATH`.
- * With none, PackageToJS copies the linked module into the package as it is.
- */
+// Not a plain PATH lookup: this repeats the rule of PackageToJS, so the record names the `wasm-opt` that ran.
 export function findWasmOpt(
   env: Record<string, string | undefined>,
   isExecutable: (path: string) => boolean = isExecutableFile,
@@ -85,7 +78,7 @@ export function findWasmOpt(
 
 export function wasmOptNotice(): string {
   return (
-    'swiftstitch pack: wasm-opt was not found, so the module ships as linked, not optimized, with its name and debug sections. ' +
+    'swiftstitch pack: wasm-opt was not found, so the module ships as linked, not optimized, with its name section. ' +
     'Install binaryen or set JAVASCRIPTKIT_WASM_OPT_EXEC=<path to wasm-opt>, and pack again.'
   )
 }
@@ -121,11 +114,14 @@ export function androidBuildCommand(options: {
   ]
 }
 
+export function androidStripCommand(options: { ndkBin: string; library: string; stripped: string }): string[] {
+  return [join(options.ndkBin, 'llvm-strip'), '--strip-debug', '-o', options.stripped, options.library]
+}
+
 export function nitrogenCommand(bin: string): string[] {
   return ['node', bin, '--log-level', 'warning']
 }
 
-/** The `DT_NEEDED` entries in `llvm-readelf -d` output. */
 export function neededLibraries(readelfOutput: string): string[] {
   return [...readelfOutput.matchAll(/\(NEEDED\)\s+Shared library: \[(.+?)\]/g)].map(match => match[1])
 }

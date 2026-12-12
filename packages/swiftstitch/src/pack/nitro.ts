@@ -1,17 +1,15 @@
 import { mkdir, readFile, rm, symlink } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { run } from '../run'
-import { nitrogenCommand } from './builders'
+import { run } from '../run.ts'
+import { nitrogenCommand } from './builders.ts'
 
 export interface Nitrogen {
   bin: string
   version: string
-  /** The `nitro-core` this nitrogen depends on; a spec imports its decorators and types from it. */
   nitroCoreDir: string
 }
 
-/** The nitrogen this tool depends on by exact version. */
 export function resolveNitrogen(): Nitrogen {
   const manifestPath = createRequire(import.meta.url).resolve('nitrogen/package.json')
   const manifest = createRequire(manifestPath)('./package.json') as { version: string; bin: string }
@@ -37,10 +35,7 @@ export async function readModuleName(packageDir: string): Promise<string> {
   return moduleName
 }
 
-/**
- * Runs nitrogen in the staged package, which already holds the `package.json`
- * and `Package.swift` it reads. The package's own tree is left untouched.
- */
+// Not in the author's package: nitrogen writes `nitrogen/generated/` into the directory it runs in.
 export async function runNitrogen(stageDir: string, nitrogen: Nitrogen): Promise<void> {
   const modules = join(stageDir, 'node_modules')
   await mkdir(modules)
@@ -52,7 +47,6 @@ export async function runNitrogen(stageDir: string, nitrogen: Nitrogen): Promise
   }
 }
 
-/** The names the Android half of the module is built under, from `nitro.json`. */
 export async function readAndroidNames(packageDir: string): Promise<{ cxxLibName: string; namespace: string[]; cxxNamespace: string[] }> {
   const path = join(packageDir, 'nitro.json')
   const config = JSON.parse(await readFile(path, 'utf8')) as {

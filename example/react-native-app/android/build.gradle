@@ -5,7 +5,7 @@ buildscript {
         compileSdkVersion = 37
         targetSdkVersion = 37
         ndkVersion = "30.0.16248370"
-        kotlinVersion = "2.3.21"
+        kotlinVersion = "2.5.0"
     }
     repositories {
         google()
@@ -20,9 +20,8 @@ buildscript {
 
 apply plugin: "com.facebook.react.rootproject"
 
-// react-native-nitro-modules at this nightly compiles React Native's headers, which include folly, and sets none
-// of the definitions folly needs there ('folly/folly-config.h' file not found). nitrogen's own CMake for a module
-// sets them; these are the same ones, from ReactAndroid/cmake-utils/folly-flags.cmake.
+// Without this react-native-nitro-modules does not compile: 'folly/folly-config.h' file not found. The values are
+// the ones of ReactAndroid/cmake-utils/folly-flags.cmake.
 subprojects { project ->
     if (project.name == "react-native-nitro-modules") {
         project.plugins.withId("com.android.library") {

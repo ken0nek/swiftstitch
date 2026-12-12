@@ -47,7 +47,7 @@ Slot fromSwift(const PlanningCxx::Slot& value) {
   return Slot(static_cast<double>(value.getStart()), static_cast<double>(value.getLength()), fromSwiftOptional<std::string>(value.getLabel(), [](const auto& item) { return std::string(item); }), fromSwiftArray<std::string>(value.getTags(), [](const auto& item) { return std::string(item); }));
 }
 
-} // namespace
+}
 
 HybridAgenda::HybridAgenda() : core(PlanningCxx::Agenda::init()) {}
 
@@ -92,4 +92,4 @@ void HybridAgenda::each(const Callback<void(double, bool)>& visit) {
   if (failure) std::rethrow_exception(failure);
 }
 
-} // namespace margelo::nitro::planner
+}

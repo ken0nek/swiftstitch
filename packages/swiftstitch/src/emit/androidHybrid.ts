@@ -1,15 +1,10 @@
-import { closureCTypes, completionCType, hasUnnamedCallback, resultStructName } from './android'
-import { GENERATED_BY, cxxSafe, typesWithin, type Model, type ModelMethod, type ModelObject, type ModelParameter, type ModelType } from './model'
+import { closureCTypes, completionCType, hasUnnamedCallback, resultStructName } from './android.ts'
+import { GENERATED_BY, cxxSafe, typesWithin, type Model, type ModelMethod, type ModelObject, type ModelParameter, type ModelType } from './model.ts'
 
-/** The names the C++ classes are written under: Nitro's, from `nitro.json`, and the Swift module's, from `swiftstitch.json`. */
 export interface AndroidHybridNames {
-  /** `cxxNamespace` in `nitro.json`, under `margelo::nitro`. */
   cxxNamespace: string[]
-  /** The directory nitrogen's C++ headers are included from: `apple.moduleName` in `nitro.json`. */
   includeName: string
-  /** `android.product`: the Swift module C++ calls, and its namespace in the header the Swift compiler writes. */
   swiftModule: string
-  /** The C++ header that names the callback types, when the Swift module needs one. */
   supportHeader?: string
 }
 
@@ -19,7 +14,6 @@ export function androidHybridClassName(object: ModelObject): string {
 
 const pascal = (name: string) => name[0].toUpperCase() + name.slice(1)
 
-/** A type as nitrogen's C++ holds it. */
 function nitroType(type: ModelType): string {
   switch (type.kind) {
     case 'int64':
@@ -45,7 +39,6 @@ function nitroType(type: ModelType): string {
   }
 }
 
-/** The same as a parameter: nitrogen takes a number and a `bool` by value and everything else by reference. */
 function nitroParameterType(type: ModelType): string {
   return type.kind === 'int64' || type.kind === 'number' || type.kind === 'bool' ? nitroType(type) : `const ${nitroType(type)}&`
 }
@@ -65,11 +58,6 @@ const SWIFT_NUMBERS: Record<string, string> = {
   Float: 'float',
 }
 
-/**
- * How one C++ file converts between nitrogen's types and the ones in the
- * header the Swift compiler writes. `nested` is true inside an array or an
- * optional, where the Swift module holds a string as Swift's own.
- */
 function conversions(names: AndroidHybridNames) {
   const swiftType = (type: ModelType, nested: boolean): string => {
     switch (type.kind) {
@@ -130,10 +118,8 @@ function conversions(names: AndroidHybridNames) {
   return { swiftType, toSwift, fromSwift }
 }
 
-/**
- * The accessor the Swift compiler's header gives a property: its own name for a `Bool` that starts with `is`
- * (`isEmpty()`, and `issue()` too), and `getCount()` for every other one.
- */
+// Not `get<Name>` for every property: the Swift compiler's header keeps the name of a `Bool` that starts with `is`,
+// `issue()` as well as `isEmpty()`.
 function swiftGetter(name: string, type: ModelType): string {
   return type.kind === 'bool' && name.startsWith('is') ? name : `get${pascal(name)}`
 }
@@ -144,7 +130,6 @@ function typesOf(model: Model, object: ModelObject): ModelType[] {
     ...(object.properties ?? []).map(property => property.type),
     ...object.methods.flatMap(method => [...method.parameters.map(parameter => parameter.type), method.returnType]),
   ].flatMap(typesWithin)
-  // A struct brings the types of its fields, and a field can be a struct.
   const seen = new Set<string>()
   const all = [...direct]
   for (let index = 0; index < all.length; index++) {
@@ -164,7 +149,6 @@ function returnType(method: ModelMethod): string {
   return method.isAsync ? `Promise<${nitroType(method.returnType)}>` : nitroType(method.returnType)
 }
 
-/** The header of the C++ class nitrogen names in the spec's `@Android` line. */
 export function androidHybridHeaderSource(model: Model, object: ModelObject, names: AndroidHybridNames): string {
   const isFunctions = object === model.functions
   const name = androidHybridClassName(object)
@@ -176,7 +160,6 @@ export function androidHybridHeaderSource(model: Model, object: ModelObject, nam
   if (!isFunctions) {
     lines.push(
       `  ${(object.initializer ?? []).length === 1 ? 'explicit ' : ''}${name}(${parameterList(object.initializer ?? [])});`,
-      // What a function hands back when it returns an instance the core made.
       `  explicit ${name}(const ${names.swiftModule}::${object.name}& core);`,
       '',
     )
@@ -189,7 +172,7 @@ export function androidHybridHeaderSource(model: Model, object: ModelObject, nam
     lines.push(`  ${isFunctions ? 'static ' : ''}${returnType(method)} ${cxxSafe(method.name)}(${parameterList(method.parameters)})${isFunctions ? '' : ' override'};`)
   }
   if (!isFunctions) lines.push('', `  ${names.swiftModule}::${object.name} core;`)
-  lines.push('};', '', `} // namespace margelo::nitro::${names.cxxNamespace.join('::')}`, '')
+  lines.push('};', '', '}', '')
   return lines.join('\n')
 }
 
@@ -217,12 +200,6 @@ std::optional<Out> fromSwiftOptional(const swift::Optional<In>& value, Convert c
   return value.isSome() ? std::optional<Out>(convert(value.get())) : std::nullopt;
 }`
 
-/**
- * The C++ class Nitro calls on Android. Each member forwards to the Swift
- * module through the header the Swift compiler writes, in the stand-in form
- * that module gives it: a result struct for `throws`, a completion for
- * `async`, a `std::function` for a closure.
- */
 export function androidHybridSource(model: Model, object: ModelObject, names: AndroidHybridNames): string {
   const isFunctions = object === model.functions
   const name = androidHybridClassName(object)
@@ -244,7 +221,7 @@ export function androidHybridSource(model: Model, object: ModelObject, names: An
   if (used.some(type => type.kind === 'array')) helpers.push(ARRAY_HELPERS)
   if (used.some(type => type.kind === 'optional')) helpers.push(OPTIONAL_HELPERS)
   if (structs.length > 0) {
-    // Declared before they are defined: a struct's field can be another struct.
+    // Declared ahead of the definitions: a struct's field can be a struct defined later in the file.
     helpers.push(
       structs
         .flatMap(struct => [
@@ -267,7 +244,7 @@ export function androidHybridSource(model: Model, object: ModelObject, names: An
       )
     }
   }
-  if (helpers.length > 0) lines.push('namespace {', '', helpers.join('\n\n'), '', '} // namespace', '')
+  if (helpers.length > 0) lines.push('namespace {', '', helpers.join('\n\n'), '', '}', '')
 
   const scope = `${name}::`
   const members: string[][] = []
@@ -307,8 +284,7 @@ export function androidHybridSource(model: Model, object: ModelObject, names: An
       if (parameter.type.kind !== 'closure') return toSwift(parameter.type, local, false)
       const types = closureCTypes(parameter.type.parameters)
       const passed = parameter.type.parameters.map((inner, index) => fromSwift(inner, `arg${index}`, false))
-      // A C++ exception must not unwind through Swift: the first one is kept, the later calls are skipped,
-      // and it is thrown again once Swift has returned.
+      // Not left to propagate: a C++ exception must not unwind through Swift frames.
       return [
         `[&](${types.map((type, index) => `${type} arg${index}`).join(', ')}) {`,
         '    if (failure) return;',
@@ -328,7 +304,6 @@ export function androidHybridSource(model: Model, object: ModelObject, names: An
       const promise = `Promise<${nitroType(method.returnType)}>`
       body.push(
         `auto promise = ${promise}::pending();`,
-        // Swift calls this from one of its own threads once the async core function returns.
         `${callee}(${[...args, `[promise](${completionCType(method.returnType)} value) { promise.resolve(${nitroType(method.returnType)}(value)); }`].join(', ')});`,
         'return promise;',
       )
@@ -354,6 +329,6 @@ export function androidHybridSource(model: Model, object: ModelObject, names: An
   }
 
   lines.push(...members.flatMap((member, index) => [...(index > 0 ? [''] : []), ...member]))
-  lines.push('', `} // namespace margelo::nitro::${names.cxxNamespace.join('::')}`, '')
+  lines.push('', '}', '')
   return lines.join('\n')
 }

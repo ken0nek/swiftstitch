@@ -21,4 +21,4 @@ public:
   CalcCxx::Counter core;
 };
 
-} // namespace margelo::nitro::calc
+}

@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test'
 import {
   androidBuildCommand,
   androidScratchPath,
+  androidStripCommand,
   derivedSdkId,
   findWasmOpt,
   installedSdks,
@@ -13,6 +14,16 @@ import {
   wasmOptNotice,
   wasmOutputDir,
 } from '../src/pack/builders'
+
+test('the Android library is stripped into a copy, so the next build does not link again', () => {
+  expect(androidStripCommand({ ndkBin: '/ndk/bin', library: '/p/.build/a/libCalcCxx.so', stripped: '/p/.build/b/libCalcCxx.so' })).toEqual([
+    '/ndk/bin/llvm-strip',
+    '--strip-debug',
+    '-o',
+    '/p/.build/b/libCalcCxx.so',
+    '/p/.build/a/libCalcCxx.so',
+  ])
+})
 
 test('reads the toolchain version from `swift --version`', () => {
   expect(swiftVersion('Apple Swift version 6.4.3 (swift-6.4.3-RELEASE)\nTarget: arm64-apple-macosx27.0')).toBe('6.4.3')
@@ -58,6 +69,7 @@ test('a derived SDK that is not installed names the toolchain, the id, what is i
   expect(message).toContain(toolchain)
   expect(message).toContain('swift-6.3.1-RELEASE_wasm, swift-6.4.3-RELEASE_wasm')
   expect(message).not.toContain('embedded')
+  expect(message).toContain('swiftstitch doctor')
   expect(message).not.toContain('_android')
   expect(message).toContain('TOOLCHAINS=')
   expect(message).toContain('--wasm-sdk')
