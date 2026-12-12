@@ -2,6 +2,10 @@
 
 Call your Swift package from JavaScript, installed with npm.
 
+[![npm version](https://img.shields.io/npm/v/swiftstitch)](https://www.npmjs.com/package/swiftstitch)
+[![Supported Node.js versions](https://img.shields.io/node/v/swiftstitch)](https://www.npmjs.com/package/swiftstitch)
+[![License](https://img.shields.io/npm/l/swiftstitch)](https://github.com/ken0nek/swiftstitch/blob/main/LICENSE)
+
 `swiftstitch pack` builds a Swift package into one tarball that works in Node and
 in a browser. `swiftstitch verify` installs that tarball in empty projects, calls
 it there, calls the same Swift natively, and compares every result with a table you
