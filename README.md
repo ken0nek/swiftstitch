@@ -11,6 +11,11 @@ in a browser. `swiftstitch verify` installs that tarball in empty projects, call
 it there, calls the same Swift natively, and compares every result with a table you
 wrote.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ken0nek/swiftstitch/main/assets/how-it-works-dark.svg">
+  <img src="https://raw.githubusercontent.com/ken0nek/swiftstitch/main/assets/how-it-works.svg" alt="pack turns your Swift package into an npm tarball. verify runs the tarball in Node and in a browser, runs the same Swift natively on your Mac, and compares every result with your table, expected.json.">
+</picture>
+
 ```js
 import { init } from 'calc'
 

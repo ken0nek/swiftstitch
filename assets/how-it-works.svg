@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 984 416" role="img" aria-labelledby="how-it-works-title how-it-works-desc">
+    <title id="how-it-works-title">How SwiftStitch packs and verifies a Swift package</title>
+    <desc id="how-it-works-desc">pack builds a Swift package into one npm tarball. verify calls the tarball in Node and in a browser, calls the same Swift source natively on the Mac, and compares every result with the expected.json table you wrote.</desc>
+    <defs><marker id="how-it-works-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="#bf4520"/></marker><marker id="how-it-works-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="#4f5d75"/></marker></defs>
+    <rect width="984" height="416" fill="#f5f5f5"/>
+    <rect x="524" y="36" width="436" height="348" rx="8" fill="#ececec" stroke="#bfc0c0" stroke-width="1"/>
+    <text x="544" y="64" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.7" fill="#4f5d75">VERIFY</text>
+    <path d="M 208,192 H 280" fill="none" stroke="#bf4520" stroke-width="1.6" marker-end="url(#how-it-works-accent)"/>
+    <path d="M 372,148 V 120 Q 372,112 380,112 H 540" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 464,192 H 540" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 116,236 V 264 Q 116,272 124,272 H 540" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 704,112 H 848 Q 856,112 856,120 V 140" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 704,192 H 760" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 704,272 H 820 Q 828,272 828,264 V 244" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <path d="M 884,312 V 244" fill="none" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#how-it-works-muted)"/>
+    <rect x="220" y="170" width="48" height="16" fill="#f5f5f5"/>
+    <text x="244" y="182" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.7" fill="#bf4520">PACK</text>
+    <rect x="272" y="250" width="104" height="16" fill="#f5f5f5"/>
+    <text x="324" y="262" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.7" fill="#4f5d75">SAME SOURCE</text>
+    <rect x="24" y="148" width="184" height="88" rx="6" fill="#f5f5f5"/>
+    <rect x="24" y="148" width="184" height="88" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="116" y="179" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Your Swift package</text>
+    <text x="116" y="198" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">library</text>
+    <text x="116" y="215" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">+ @JS facade</text>
+    <rect x="288" y="148" width="176" height="88" rx="6" fill="#f5f5f5"/>
+    <rect x="288" y="148" width="176" height="88" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.6"/>
+    <text x="376" y="179" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">npm tarball</text>
+    <text x="376" y="198" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">WebAssembly</text>
+    <text x="376" y="215" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">+ JavaScript</text>
+    <rect x="548" y="84" width="156" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="548" y="84" width="156" height="56" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="626" y="108" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Node</text>
+    <text x="626" y="127" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">runs your cases</text>
+    <rect x="548" y="164" width="156" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="548" y="164" width="156" height="56" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="626" y="188" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Browser</text>
+    <text x="626" y="207" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">headless Chrome</text>
+    <rect x="548" y="244" width="156" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="548" y="244" width="156" height="56" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="626" y="268" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Native Swift</text>
+    <text x="626" y="287" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">on your Mac</text>
+    <rect x="768" y="148" width="176" height="88" rx="6" fill="#f5f5f5"/>
+    <rect x="768" y="148" width="176" height="88" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="856" y="179" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Compare</text>
+    <text x="856" y="198" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">every result,</text>
+    <text x="856" y="215" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">ok or failed</text>
+    <rect x="796" y="312" width="148" height="56" rx="6" fill="#f5f5f5"/>
+    <rect x="796" y="312" width="148" height="56" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+    <text x="870" y="336" text-anchor="middle" font-family="'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="600" fill="#2d3142">Your table</text>
+    <text x="870" y="355" text-anchor="middle" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#5a6580">expected.json</text>
+</svg>
