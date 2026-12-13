@@ -16,17 +16,39 @@ wrote.
   <img src="https://raw.githubusercontent.com/ken0nek/swiftstitch/main/assets/how-it-works.svg" alt="pack turns your Swift package into an npm tarball. verify runs the tarball in Node and in a browser, runs the same Swift natively on your Mac, and compares every result with your table, expected.json.">
 </picture>
 
+For example, this is your Swift package:
+
+```swift
+// Sources/CalcCore/CalcCore.swift
+public func greet(_ name: String) -> String { "Hello, \(name)" }
+public func addInt(_ a: Int, _ b: Int) -> Int { a + b }
+```
+
+You choose what JavaScript can call in a second, small target, the facade. `@JS` comes
+from [JavaScriptKit](https://github.com/swiftwasm/JavaScriptKit) and marks a function
+to export. `swiftstitch init` writes this file for simple functions:
+
+```swift
+// Sources/CalcJS/CalcJS.swift
+import CalcCore
+import JavaScriptKit
+
+@JS public func greet(_ name: String) -> String { CalcCore.greet(name) }
+@JS public func addInt(_ a: Int, _ b: Int) -> Int { CalcCore.addInt(a, b) }
+```
+
+`swiftstitch pack` turns this into an npm package named `calc`. JavaScript calls the same
+functions:
+
 ```js
 import { init } from 'calc'
 
 const { exports } = await init()
-exports.greet('npm')      // 'Hello, npm'
-exports.squareRoot(-1)    // throws Error: negative input
+exports.greet('npm')    // 'Hello, npm'
+exports.addInt(2, 3)    // 5
 ```
 
-Functions, structs, classes, callbacks, `async` and thrown errors all cross to
-JavaScript. You maintain one implementation in Swift and a thin facade that
-exports it.
+Structs, classes, callbacks, `async` and thrown errors also cross to JavaScript.
 
 Two runtimes can disagree without raising an error. Swift's `Int` is 32 bits in WebAssembly, so `addInt(4294967297, 0)`
 arrives as `addInt(1, 0)` and returns `1`. `verify` fails when a result like
