@@ -43,10 +43,16 @@ functions:
 ```js
 import { init } from 'calc'
 
-const { exports } = await init()
-exports.greet('npm')    // 'Hello, npm'
-exports.addInt(2, 3)    // 5
+const { exports: calc } = await init()
+calc.greet('npm')    // 'Hello, npm'
+calc.addInt(2, 3)    // 5
 ```
+
+Call `init()` once and share what it returns. Each call loads another copy, and an
+object made in one copy gives wrong answers in the other, with no error.
+
+Put Swift libraries that are used together in one npm package, with a `@JS` target
+that imports them all. JavaScript then loads them once, with one Swift runtime.
 
 Structs, classes, callbacks, `async` and thrown errors also cross to JavaScript.
 
@@ -151,8 +157,8 @@ mkdir ../use && cd ../use && npm init -y
 npm install ../Hello/out/hello-0.1.0.tgz
 node --input-type=module -e "
   import { init } from 'hello'
-  const { exports } = await init()
-  console.log(exports.greet('npm'))"
+  const { exports: hello } = await init()
+  console.log(hello.greet('npm'))"
 ```
 
 It prints `Hello, npm`.

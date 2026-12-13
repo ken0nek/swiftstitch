@@ -109,6 +109,12 @@ package needs:
 | `swiftstitch.json` | Package root | [The config](#swiftstitchjson) |
 | `cases.mjs`, `expected.json`, and `swiftpm/main.swift` for SwiftPM consumers | `verify/` | [The test cases](#what-verify-runs) |
 
+Put Swift libraries that are used together in one npm package. The facade depends on all
+of them, also when they come from different Swift packages, and JavaScript loads them
+once, with one Swift runtime. Several facade targets work too. The executable imports each
+one, and a facade whose `@JS` types another facade uses has a `bridge-js.config.json`
+with `{}` in its source directory.
+
 BridgeJS does not accept every Swift declaration. The facade works around each
 limit:
 
@@ -155,6 +161,9 @@ has every block.
 
 The package is not at the tarball's root because React Native links a root
 `Package.swift` as its own.
+
+Call `init()` once and share what it returns. Each call loads another copy, and an
+object made in one copy gives wrong answers in the other, with no error.
 
 ### Your Swift source
 

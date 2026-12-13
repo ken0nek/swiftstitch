@@ -54,6 +54,10 @@ unchanged.
 @JS public func add(_ a: Int, _ b: Int) -> Int { Calc.add(a, b) }
 ```
 
+When the user has several Swift libraries that are used together, import them all in
+this one facade. Two packages would each load their own Swift runtime and could not
+share objects.
+
 Wrap what cannot cross as it is:
 
 | The library has | Write in the facade |
@@ -169,9 +173,12 @@ Report the rows of `verify`, the tarball's path, and the code that calls it:
 ```js
 import { init } from '<name>'
 
-const { exports } = await init()
-console.log(exports.add(2, 3))
+const { exports: <name> } = await init()
+console.log(<name>.add(2, 3))
 ```
+
+Call `init()` once and share what it returns. Each call loads another copy, and an
+object made in one copy gives wrong answers in the other, with no error.
 
 `npm install <path to the tarball>` adds it to a project.
 
