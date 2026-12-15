@@ -32,8 +32,8 @@ interface Packed extends Awaited<ReturnType<typeof runPack>> {
   read: (path: string) => Promise<string>
 }
 
-async function packed(options: Partial<PackOptions> & { skeleton?: unknown; graph?: string; bridge?: boolean; module?: string | Buffer; license?: string; swiftpm?: unknown }, body: (result: Packed) => Promise<void>): Promise<void> {
-  const { skeleton, graph, bridge = true, module = 'wasm '.repeat(100), license, swiftpm, ...packOptions } = options
+async function packed(options: Partial<PackOptions> & { skeleton?: unknown; graph?: string; bridge?: boolean; module?: string | Buffer; license?: string; readme?: string; config?: object; swiftpm?: unknown }, body: (result: Packed) => Promise<void>): Promise<void> {
+  const { skeleton, graph, bridge = true, module = 'wasm '.repeat(100), license, readme, config, swiftpm, ...packOptions } = options
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-pack-run-'))
   const { PATH, JAVASCRIPTKIT_WASM_OPT_EXEC } = process.env
   const log = console.log
@@ -45,7 +45,7 @@ async function packed(options: Partial<PackOptions> & { skeleton?: unknown; grap
     await mkdir(join(root, 'bin'))
     await writeFile(join(root, 'bin/swift'), fakeSwift)
     await chmod(join(root, 'bin/swift'), 0o755)
-    await writeFile(join(packageDir, 'swiftstitch.json'), JSON.stringify({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, swiftpm }))
+    await writeFile(join(packageDir, 'swiftstitch.json'), JSON.stringify({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, swiftpm, ...config }))
     await mkdir(join(packageDir, 'Sources/Calc'), { recursive: true })
     await writeFile(join(packageDir, 'Sources/Calc/Calc.swift'), 'let secret = 1')
     await writeFile(join(packageDir, 'Package.swift'), '')
@@ -61,6 +61,7 @@ async function packed(options: Partial<PackOptions> & { skeleton?: unknown; grap
     const javascriptkit = { identity: 'javascriptkit', name: 'JavaScriptKit', url: 'https://example.com/jsk.git', version: '0.65.0', path: join(root, 'javascriptkit'), dependencies: [] }
     await writeFile(join(root, 'dependencies.json'), JSON.stringify({ dependencies: [javascriptkit] }))
     if (license !== undefined) await writeFile(join(packageDir, 'LICENSE'), license)
+    if (readme !== undefined) await writeFile(join(packageDir, 'README.md'), readme)
     process.env.PATH = `${join(root, 'bin')}:${PATH}`
     delete process.env.JAVASCRIPTKIT_WASM_OPT_EXEC
     console.log = (...args: unknown[]) => void printed.push(args.join(' '))
@@ -167,6 +168,16 @@ test('a package with no license still packs, says so once, and claims none', asy
     expect('license' in JSON.parse(await read('package.json'))).toBe(false)
     expect(await read('THIRD-PARTY-LICENSES.txt')).toContain('MIT License, JavaScriptKit')
   })
+})
+
+test("the author's README is in the tarball, so the npm page shows it", async () => {
+  await packed({ readme: '# Calc' }, async ({ read }) => {
+    expect(await read('README.md')).toBe('# Calc')
+  })
+})
+
+test('a README that holds a home path stops pack, as any other file does', async () => {
+  await expect(packed({ readme: `cd ${homedir()}/calc` }, async () => {})).rejects.toThrow(`README.md: ${homedir()}/calc`)
 })
 
 test('pack says whether the Swift source is in the tarball, and it is there only when it says so', async () => {

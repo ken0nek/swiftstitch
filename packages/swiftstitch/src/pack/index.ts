@@ -8,7 +8,7 @@ import { assemblePackage, type PackRecord } from './assemble.ts'
 import { derivedSdkId, findWasmOpt, installedSdks, wasmBuildCommand, wasmOptNotice, wasmOutputDir } from './builders.ts'
 import { readIntegerChecks, uncheckedNotice } from './checks.ts'
 import { readConfig, selectTargets } from './config.ts'
-import { authorLicenses, licenseField, missingLicensesNotice, namedDependenciesNotice, noLicenseNotice, thirdPartyLicenses, type Dependency } from './licenses.ts'
+import { authorLicenses, licenseField, missingLicensesNotice, namedDependenciesNotice, noLicenseNotice, readmes, thirdPartyLicenses, type Dependency } from './licenses.ts'
 import { NITRO_ANDROID_SOURCE_DIR, sourceNotice } from './manifest.ts'
 import { readAndroidNames, readModuleName, resolveNitrogen, runNitrogen } from './nitro.ts'
 import { refusePaths } from './paths.ts'
@@ -83,6 +83,7 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
       wasmOpt,
       brotli: options.brotli,
       integerChecks,
+      readmes: await readmes(packageDir),
       licenses: { author, field: licenseField(author, config.license), thirdParty: thirdParty.text },
       android,
       nitro,

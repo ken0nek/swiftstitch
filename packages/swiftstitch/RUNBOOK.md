@@ -156,6 +156,7 @@ has every block.
 | `swiftpm/<name>/` | Only with `"source": true`. Your `Package.swift` and `Sources/`, unchanged. A Swift package depends on `node_modules/<name>/swiftpm/<name>` by path |
 | `android/` | For each ABI the Swift library and the Swift runtime libraries it needs, with the generated C++ header in `android/include/`. With the Nitro target, also a Gradle module |
 | `Package.swift`, `<module>.podspec`, `nitrogen/`, `react-native.js` | The React Native module |
+| Your `README` files | The text npm shows on the package's page. `pack` copies each file beside `Package.swift` whose name is `README` or starts with `README.` or `README-` |
 | Your `LICENSE`, `COPYING` and `NOTICE` files, `THIRD-PARTY-LICENSES.txt` | [The licenses](#licenses) |
 | `swiftstitch-pack.json` | What was built, with which toolchain and SDK, and the size of each artifact |
 
@@ -223,7 +224,7 @@ holds the path of your home directory. Two things put it there:
 
 - `#filePath`, or `#file` in Swift 5 mode. Use `#fileID`, which has the module and
   the file name only.
-- A path written in a source file or a manifest, such as `.package(path: "/home/me/Other")`.
+- A path written in a source file, a manifest or your README, such as `.package(path: "/home/me/Other")`.
 
 If a dependency does it, pack a copy of your package that is outside your home
 directory.

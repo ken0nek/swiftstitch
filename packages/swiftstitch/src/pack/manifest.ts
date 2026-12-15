@@ -57,7 +57,7 @@ export function composePackageJson(
   packageToJs: PackageToJsManifest,
   targets: readonly Target[],
   nitro?: NitroPackage,
-  options: { integerChecks?: boolean; licenses?: Licenses } = {},
+  options: { integerChecks?: boolean; readmes?: readonly string[]; licenses?: Licenses } = {},
 ): PackedPackageJson {
   const browser: EntryPoint = {
     types: `./${WASM_DIR}/index.d.ts`,
@@ -65,6 +65,7 @@ export function composePackageJson(
   }
   const files = ['node.js', 'node.d.ts', `${WASM_DIR}/`, PACK_RECORD_FILE]
   if (options.integerChecks) files.push(BROWSER_ENTRY_FILE, WASM_CHECKS_FILE)
+  files.push(...(options.readmes ?? []))
   if (options.licenses) files.push(...options.licenses.author, THIRD_PARTY_FILE)
   if (targets.includes('swiftpm') && config.swiftpm?.source) files.push('swiftpm/')
   if (targets.includes('android')) files.push('android/')

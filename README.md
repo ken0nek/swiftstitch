@@ -246,6 +246,8 @@ before you ship such a build.
   Swift packages can depend on the npm package only when it is there.
 - **The paths of your computer stay out.** `pack` removes the compiler's debug data,
   and stops if a file still holds the path of your home directory.
+- **Your README goes in**, when there is one beside `Package.swift`, and npm shows it on the
+  package's page.
 - **Licenses go in**: yours, when there is a `LICENSE` beside `Package.swift`, and
   those of the projects whose code the package holds. `pack` says when yours is missing.
 

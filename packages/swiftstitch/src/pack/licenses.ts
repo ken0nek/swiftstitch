@@ -22,6 +22,7 @@ export interface Licenses {
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:[.-].*)?$/i
 const NOTICE_FILE = /^notice(?:[.-].*)?$/i
+const README_FILE = /^readme(?:[.-].*)?$/i
 
 async function filesNamed(dir: string, ...names: RegExp[]): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true })
@@ -30,6 +31,10 @@ async function filesNamed(dir: string, ...names: RegExp[]): Promise<string[]> {
 
 export function authorLicenses(packageDir: string): Promise<string[]> {
   return filesNamed(packageDir, LICENSE_FILE, NOTICE_FILE)
+}
+
+export function readmes(packageDir: string): Promise<string[]> {
+  return filesNamed(packageDir, README_FILE)
 }
 
 export function licenseField(files: readonly string[], configured?: string): string | undefined {
