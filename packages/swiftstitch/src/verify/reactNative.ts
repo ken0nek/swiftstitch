@@ -113,17 +113,24 @@ async function prepareConsumerApp(options: {
   await capture(['npm', 'install', '--no-audit', '--no-fund', options.tarball], context)
   const appName = (JSON.parse(await readFile(join(workDir, 'app.json'), 'utf8')) as { name: string }).name
 
+  await cp(options.casesFile, join(workDir, 'cases.mjs'))
+
   const reported = Promise.withResolvers<Report>()
   const server = await listen(async (request, response) => {
     reported.resolve((await readJson(request)) as Report)
     response.end('ok')
   })
   const port = server.port
-  await cp(options.casesFile, join(workDir, 'cases.mjs'))
-  await writeFile(
-    join(workDir, 'index.js'),
-    reactNativeRunnerSource({ packageName: options.packageName, appName, reportUrl: `http://127.0.0.1:${port}/` }),
-  )
+  try {
+    await writeFile(
+      join(workDir, 'index.js'),
+      reactNativeRunnerSource({ packageName: options.packageName, appName, reportUrl: `http://127.0.0.1:${port}/` }),
+    )
+  } catch (error) {
+    // Left open, the server keeps the process alive after the row has failed.
+    await server.close()
+    throw error
+  }
   return {
     workDir,
     appName,

@@ -127,7 +127,7 @@ async function doctor(rest: string[]): Promise<void> {
   parse('doctor', rest)
   const checks = await checkTools(await machineLookup())
   console.log(formatChecks(checks))
-  if (!ready(checks)) process.exit(1)
+  if (!ready(checks)) process.exitCode = 1
 }
 
 async function init(rest: string[]): Promise<void> {
@@ -167,7 +167,7 @@ async function verify(rest: string[]): Promise<void> {
     log: json ? console.error : console.log,
   })
   console.log(json ? formatResultsJson(results) : formatResults(results))
-  if (!verified(results)) process.exit(1)
+  if (!verified(results)) process.exitCode = 1
 }
 
 async function emit(rest: string[]): Promise<void> {
@@ -178,5 +178,6 @@ async function emit(rest: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch(err => {
   console.error(err instanceof Error ? err.message : String(err))
-  process.exit(err instanceof UsageError ? 2 : 1)
+  // Not process.exit(), here or above: it drops what a pipe has not taken yet, which is all but the first 64 KB.
+  process.exitCode = err instanceof UsageError ? 2 : 1
 })
