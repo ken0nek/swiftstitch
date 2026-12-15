@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { delimiter, join, normalize, sep } from 'node:path'
 import { contentType, listen, readJson } from '../listen.ts'
+import { CASES_DIR } from './consumers.ts'
 
 export const BROWSER_RUNTIME = 'browser'
 
@@ -70,7 +71,7 @@ export function browserRunnerSource(packageName: string): string {
 
 try {
   const { init } = await import('${packageName}')
-  const { run } = await import('./cases.mjs')
+  const { run } = await import('./${CASES_DIR}/cases.mjs')
   const { exports } = await init()
   await report({ results: await run(exports) })
 } catch (error) {

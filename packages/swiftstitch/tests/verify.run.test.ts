@@ -57,6 +57,57 @@ test('a failing verify writes its whole report to a pipe, as JSON and as text, a
   })
 })
 
+test('a case file reads a table beside it, in Node and from the server the browser row starts', async () => {
+  await withTarball(async ({ root, tarball }) => {
+    await mkdir(join(root, 'verify/tables'), { recursive: true })
+    await writeFile(join(root, 'verify/inputs.json'), '["a", "b"]')
+    await writeFile(join(root, 'verify/tables/more.mjs'), "export default ['c']\n")
+    // A name the consumer has a file of its own for.
+    await writeFile(join(root, 'verify/package.json'), '{}')
+    await writeFile(
+      join(root, 'verify/cases.mjs'),
+      `import inputs from './inputs.json' with { type: 'json' }
+import more from './tables/more.mjs'
+export const run = api => ({ greetings: [...inputs, ...more].map(name => api.greet(name)) })
+`,
+    )
+    await writeFile(join(root, 'verify/expected.json'), JSON.stringify({ greetings: ['Hello, a', 'Hello, b', 'Hello, c'] }))
+
+    // Not a browser, so the test needs none: it follows the imports of the page and reports what the server sent.
+    const browser = join(root, 'browser.mjs')
+    await writeFile(
+      browser,
+      `#!/usr/bin/env node
+const page = new URL(process.argv.at(-1))
+const get = async url => {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(url.pathname + ' is ' + response.status)
+  return response
+}
+const report = body => fetch(new URL('/report', page), { method: 'POST', body: JSON.stringify(body) })
+try {
+  const runner = await (await get(new URL('./run.browser.mjs', page))).text()
+  const cases = new URL(runner.match(/import\\('(.*cases\\.mjs)'\\)/)[1], page)
+  const imported = [...(await (await get(cases)).text()).matchAll(/from '(.*?)'/g)].map(match => new URL(match[1], cases))
+  const [inputs] = await Promise.all(imported.map(get))
+  if (inputs.headers.get('content-type') !== 'application/json') throw new Error('not served as JSON')
+  await report({ results: { greetings: [...(await inputs.json()), 'c'].map(name => 'Hello, ' + name) } })
+} catch (error) {
+  await report({ error: String(error) })
+}
+`,
+      { mode: 0o755 },
+    )
+
+    const { stdout, code } = await onNode(['verify', tarball, '--json'], { cwd: root, env: { SWIFTSTITCH_BROWSER: browser } })
+    expect(JSON.parse(stdout).map(({ runtime, ok, error }: Record<string, unknown>) => ({ runtime, ok, error }))).toEqual([
+      { runtime: 'node', ok: true, error: undefined },
+      { runtime: 'browser', ok: true, error: undefined },
+    ])
+    expect(code).toBe(0)
+  })
+})
+
 test('an error longer than a pipe holds arrives whole on stderr, and the command exits 1', async () => {
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-verify-run-'))
   try {

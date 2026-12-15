@@ -15,7 +15,7 @@ const runner = reactNativeRunnerSource({
 
 test('the React Native consumer imports the package by name, so exports is what resolves', () => {
   expect(runner).toContain(`require('@scope/calc')`)
-  expect(runner).toContain(`require('./cases.mjs')`)
+  expect(runner).toContain(`require('./verify/cases.mjs')`)
   expect(runner).not.toContain('nitrogen')
 })
 

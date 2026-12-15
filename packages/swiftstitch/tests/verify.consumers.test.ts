@@ -5,7 +5,7 @@ test('the Node consumer imports the package by name, so exports is what resolves
   const source = nodeRunnerSource('@scope/calc')
   expect(source).toContain(`from '@scope/calc'`)
   expect(source).not.toContain('./wasm')
-  expect(source).toContain(`from './cases.mjs'`)
+  expect(source).toContain(`from './verify/cases.mjs'`)
 })
 
 test('the Node consumer prints bigint as a decimal string', () => {

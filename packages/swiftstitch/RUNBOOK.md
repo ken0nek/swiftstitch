@@ -322,6 +322,10 @@ The cases come from your package's `verify/` directory:
 | `swiftpm/main.swift` prints one JSON object on its last line | `swiftpm` |
 | `android/main.cpp` prints one JSON object on its last line | `android-<arch>`. Without `--device` it is only compiled and linked, and the row reads `ok (linked)` |
 
+The JavaScript rows get a copy of the whole `verify/` directory, so `cases.mjs` can import
+a file beside it, such as a table of inputs: `import inputs from './inputs.json' with { type: 'json' }`.
+A file outside `verify/` is not copied.
+
 `expected.json` is one table for all of them. A value is what every runtime
 must report. A known difference is written per runtime:
 

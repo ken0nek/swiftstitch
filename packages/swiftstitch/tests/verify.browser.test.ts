@@ -61,7 +61,7 @@ const runner = browserRunnerSource('@scope/calc')
 
 test('the browser consumer imports the package by name, so the import map and exports are what resolve', () => {
   expect(runner).toContain(`await import('@scope/calc')`)
-  expect(runner).toContain(`await import('./cases.mjs')`)
+  expect(runner).toContain(`await import('./verify/cases.mjs')`)
   expect(runner).not.toContain('wasm/')
 })
 

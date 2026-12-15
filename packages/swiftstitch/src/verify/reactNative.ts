@@ -2,6 +2,7 @@ import { cp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { listen, readJson } from '../listen.ts'
 import { capture, run } from '../run.ts'
+import { CASES_DIR } from './consumers.ts'
 
 export const REACT_NATIVE_RUNTIME = 'react-native-ios'
 export const REACT_NATIVE_ANDROID_RUNTIME = 'react-native-android'
@@ -22,7 +23,7 @@ function report(body) {
 
 async function main() {
   const { init } = require('${options.packageName}')
-  const { run } = require('./cases.mjs')
+  const { run } = require('./${CASES_DIR}/cases.mjs')
   const { exports } = await init()
   return run(exports)
 }
@@ -100,7 +101,7 @@ interface ConsumerApp {
 async function prepareConsumerApp(options: {
   tarball: string
   appDir: string
-  casesFile: string
+  casesDir: string
   packageName: string
   workDir: string
 }): Promise<ConsumerApp> {
@@ -113,7 +114,7 @@ async function prepareConsumerApp(options: {
   await capture(['npm', 'install', '--no-audit', '--no-fund', options.tarball], context)
   const appName = (JSON.parse(await readFile(join(workDir, 'app.json'), 'utf8')) as { name: string }).name
 
-  await cp(options.casesFile, join(workDir, 'cases.mjs'))
+  await cp(options.casesDir, join(workDir, CASES_DIR), { recursive: true })
 
   const reported = Promise.withResolvers<Report>()
   const server = await listen(async (request, response) => {
@@ -152,7 +153,7 @@ async function prepareConsumerApp(options: {
 export async function runReactNativeConsumer(options: {
   tarball: string
   appDir: string
-  casesFile: string
+  casesDir: string
   packageName: string
   simulator: string
   workDir: string
@@ -185,7 +186,7 @@ export async function runReactNativeConsumer(options: {
 export async function runReactNativeAndroidConsumer(options: {
   tarball: string
   appDir: string
-  casesFile: string
+  casesDir: string
   packageName: string
   device: string
   abis: readonly string[]

@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,7 +9,7 @@ import { PACK_RECORD_FILE } from '../pack/manifest.ts'
 import { capture } from '../run.ts'
 import { BROWSER_RUNTIME, NO_BROWSER_NOTE, findBrowser, runBrowserConsumer } from './browser.ts'
 import { compareResults, passed, type CaseResult, type ExpectedTable, type Runtime } from './compare.ts'
-import { macOSFloor, nodeRunnerSource, parseReport, swiftPackageUnderTest, swiftpmManifestSource, swiftpmRunCommand } from './consumers.ts'
+import { CASES_DIR, macOSFloor, nodeRunnerSource, parseReport, swiftPackageUnderTest, swiftpmManifestSource, swiftpmRunCommand } from './consumers.ts'
 import { withConsumerScratch } from './scratch.ts'
 import { REACT_NATIVE_ANDROID_RUNTIME, REACT_NATIVE_RUNTIME, runReactNativeAndroidConsumer, runReactNativeConsumer } from './reactNative.ts'
 
@@ -69,7 +69,8 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
       return { runtime, status: passed(cases) ? 'ok' : 'failed', cases }
     }
 
-    await cp(join(casesDir, 'cases.mjs'), join(nodeDir, 'cases.mjs'))
+    await access(join(casesDir, 'cases.mjs'))
+    await cp(casesDir, join(nodeDir, CASES_DIR), { recursive: true })
     const node = settle('node', async () => {
       await writeFile(join(nodeDir, 'run.mjs'), nodeRunnerSource(packageName))
       return judge('node', parseReport(await capture(['node', 'run.mjs'], { cwd: nodeDir })))
@@ -151,7 +152,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
             await runReactNativeConsumer({
               tarball,
               appDir: resolve(reactNativeApp),
-              casesFile: join(casesDir, 'cases.mjs'),
+              casesDir,
               packageName,
               simulator,
               workDir: join(root, REACT_NATIVE_RUNTIME),
@@ -178,7 +179,7 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
             await runReactNativeAndroidConsumer({
               tarball,
               appDir: resolve(reactNativeApp),
-              casesFile: join(casesDir, 'cases.mjs'),
+              casesDir,
               packageName,
               device,
               abis,

@@ -1,8 +1,11 @@
 import { basename, join } from 'node:path'
 
+// A directory of its own in each consumer: beside the consumer's files, a `package.json` or an `index.js` of the author would replace one.
+export const CASES_DIR = 'verify'
+
 export function nodeRunnerSource(packageName: string): string {
   return `import { init } from '${packageName}'
-import { run } from './cases.mjs'
+import { run } from './${CASES_DIR}/cases.mjs'
 
 const { exports } = await init()
 const results = await run(exports)
