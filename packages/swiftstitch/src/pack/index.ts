@@ -66,7 +66,8 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
   const thirdParty = await thirdPartyLicenses(dependencies, swiftResources && join(swiftResources, '../../share/swift/LICENSE.txt'))
   const author = await authorLicenses(packageDir)
   console.log(sourceNotice(config))
-  if (author.length === 0) console.log(noLicenseNotice(packageDir))
+  // Not for every configured license: `MIT` with no text beside it still does not say the terms.
+  if (author.length === 0 && config.license !== 'UNLICENSED') console.log(noLicenseNotice(packageDir))
   if (thirdParty.named.length > 0) console.log(namedDependenciesNotice(thirdParty.named))
   if (thirdParty.missing.length > 0) console.log(missingLicensesNotice(thirdParty.missing))
 

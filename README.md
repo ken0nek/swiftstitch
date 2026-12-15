@@ -249,7 +249,8 @@ before you ship such a build.
 - **Your README goes in**, when there is one beside `Package.swift`, and npm shows it on the
   package's page.
 - **Licenses go in**: yours, when there is a `LICENSE` beside `Package.swift`, and
-  those of the projects whose code the package holds. `pack` says when yours is missing.
+  those of the projects whose code the package holds. `pack` says when yours is missing,
+  unless `license` in `swiftstitch.json` is `UNLICENSED`.
 
 ## Limits
 

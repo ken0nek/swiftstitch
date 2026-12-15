@@ -189,6 +189,16 @@ test('a README that holds a home path stops pack, as any other file does', async
   await expect(packed({ readme: `cd ${homedir()}/calc` }, async () => {})).rejects.toThrow(`README.md: ${homedir()}/calc`)
 })
 
+test('"UNLICENSED" in the config says how the package may be used, so no notice asks for a license file; another name still needs its text', async () => {
+  await packed({ config: { license: 'UNLICENSED' } }, async ({ printed, read }) => {
+    expect(printed.join('\n')).not.toContain('no license file')
+    expect(JSON.parse(await read('package.json')).license).toBe('UNLICENSED')
+  })
+  await packed({ config: { license: 'MIT' } }, async ({ printed }) => {
+    expect(printed.filter(line => line.includes('no license file'))).toHaveLength(1)
+  })
+})
+
 test('pack says whether the Swift source is in the tarball, and it is there only when it says so', async () => {
   const files = async ({ tarball }: Packed) => (await capture(['tar', '-tzf', tarball], { cwd: tmpdir() })).split('\n').filter(path => path.endsWith('.swift'))
   await packed({ swiftpm: { product: 'Calc' } }, async result => {

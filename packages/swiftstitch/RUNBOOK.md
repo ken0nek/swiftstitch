@@ -188,7 +188,8 @@ use. React Native needs it too, because the app compiles your library.
 `LICENSE`, `LICENCE`, `COPYING` or `NOTICE`, and `license` in the packed
 `package.json` then reads `SEE LICENSE IN <file>`. It does not guess what the file
 says. To show a name such as `MIT` on npm, set `license` in `swiftstitch.json`. If
-there is no such file, `pack` says so and goes on.
+there is no such file, `pack` says so and goes on. It says nothing when `license` is
+`UNLICENSED`, npm's word for a package that gives nobody a license.
 
 `THIRD-PARTY-LICENSES.txt` holds the license of other people's code that the
 package ships, each read from the version you built with:
