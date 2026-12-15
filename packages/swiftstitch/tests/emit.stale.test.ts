@@ -21,7 +21,7 @@ async function withPackage(
       join(dir, 'swiftstitch.json'),
       JSON.stringify({ name: 'calc', version: '0.1.0', wasm: { product: 'CalcWasm' }, android: { product: 'CalcCxx', abis: ['arm64-v8a'], minSdk: 28 }, emit: { facade: 'CalcJS', core: 'CalcCore', typePrefix: 'JS' } }),
     )
-    const skeletonFile = join(dir, '.build/plugins/outputs/calc/CalcJS/destination/BridgeJS/JavaScript/BridgeJS.json')
+    const skeletonFile = join(dir, '.build/wasm/plugins/outputs/calc/CalcJS/destination/BridgeJS/JavaScript/BridgeJS.json')
     await mkdir(join(skeletonFile, '..'), { recursive: true })
     await writeFile(skeletonFile, skeleton)
     await utimes(skeletonFile, at(times.skeleton), at(times.skeleton))

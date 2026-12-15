@@ -55,7 +55,7 @@ check_example() {
     fi
 
     echo "== the skeleton the build wrote for example/$name against the emit fixture =="
-    if cmp "$repo_root/example/$name/.build/plugins/outputs/$name/$facade/destination/BridgeJS/JavaScript/BridgeJS.json" \
+    if cmp "$repo_root/example/$name/.build/wasm/plugins/outputs/$name/$facade/destination/BridgeJS/JavaScript/BridgeJS.json" \
       "$repo_root/packages/swiftstitch/tests/fixtures/$name.BridgeJS.json"; then
       echo "-- PASS: skeleton fixture of example/$name"
     else
@@ -74,7 +74,7 @@ check_new_package() {
   # Not a new directory each time: compiling JavaScriptKit's build tools takes minutes and does not
   # depend on this package. Everything compiled from the package is deleted.
   find "$new" -mindepth 1 -maxdepth 1 ! -name .build -exec rm -rf {} +
-  rm -rf "$new/.build/plugins" "$new/.build/out/Intermediates.noindex/Hello.build" "$new/.build/out/Products/Release-webassembly-wasm32"
+  rm -rf "$new/.build/wasm/plugins" "$new/.build/wasm/out/Intermediates.noindex/Hello.build" "$new/.build/wasm/out/Products/Release-webassembly-wasm32"
   if (
     cd "$new" \
       && swift package init --type library --name Hello >/dev/null \

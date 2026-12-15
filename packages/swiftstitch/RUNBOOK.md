@@ -149,6 +149,12 @@ has every block.
 | `emit.facade`, `emit.core` | The `@JS` target, and the module it forwards to |
 | `emit.typePrefix` | What the facade adds to the name of a library type. `JS` when `JSPoint` stands for `Point` |
 
+## Where `pack` builds
+
+`pack` builds in `.build/wasm`, and your own `swift build` stays in `.build`. Each
+compiles swift-syntax once, and after that neither removes what the other built.
+`.build/wasm` takes about 1 GB. Delete it to start `pack` from nothing.
+
 ## What the tarball holds
 
 | Path | What it is |

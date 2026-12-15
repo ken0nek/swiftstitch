@@ -243,7 +243,7 @@ export function checkIntegers(skeletons: readonly unknown[]): IntegerChecks {
 /** Writes the checks for the facades the last WebAssembly build linked. Nothing it cannot read fails a pack. */
 export async function readIntegerChecks(packageDir: string): Promise<IntegerChecks> {
   try {
-    // Not every skeleton under `.build`: one stays there after its target is gone, and its exports are not in the module.
+    // Not every skeleton under `.build/wasm`: one stays there after its target is gone, and its exports are not in the module.
     const graph = JSON.parse(await readFile(join(dirname(wasmOutputDir(packageDir)), 'minimake.json'), 'utf8')) as { inputs: string[] }[]
     const files = new Set(graph.flatMap(task => task.inputs).filter(input => input.endsWith('/BridgeJS.json')))
     if (files.size === 0 && existsSync(join(wasmOutputDir(packageDir), 'bridge-js.js'))) throw new Error('the build lists none')

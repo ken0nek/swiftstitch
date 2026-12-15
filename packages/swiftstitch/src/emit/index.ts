@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { wasmScratchPath } from '../pack/builders.ts'
 import { readConfig, type PackConfig } from '../pack/config.ts'
 import { readAndroidNames, readModuleName } from '../pack/nitro.ts'
 import { packedAt } from '../pack/stamp.ts'
@@ -69,7 +70,7 @@ export function emitFiles(skeletonJson: unknown, config: PackConfig, nitro?: Nit
 }
 
 export async function skeletonPath(packageDir: string, facade: string): Promise<string> {
-  const outputs = join(packageDir, '.build/plugins/outputs')
+  const outputs = join(wasmScratchPath(packageDir), 'plugins/outputs')
   const packages = existsSync(outputs) ? await readdir(outputs) : []
   const found = packages
     .map(name => join(outputs, name, facade, 'destination/BridgeJS/JavaScript/BridgeJS.json'))

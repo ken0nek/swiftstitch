@@ -38,10 +38,17 @@ export function derivedSdkId(options: {
   )
 }
 
-export function wasmBuildCommand(options: { product: string; sdk: string }): string[] {
+// Not the package's own `.build`: a native release build there and this one each delete the swift-syntax the other compiled.
+export function wasmScratchPath(packageDir: string): string {
+  return join(packageDir, '.build/wasm')
+}
+
+export function wasmBuildCommand(options: { product: string; sdk: string; packageDir: string }): string[] {
   return [
     'swift',
     'package',
+    '--scratch-path',
+    wasmScratchPath(options.packageDir),
     '--swift-sdk',
     options.sdk,
     '--allow-writing-to-package-directory',
@@ -84,7 +91,11 @@ export function wasmOptNotice(): string {
 }
 
 export function wasmOutputDir(packageDir: string): string {
-  return join(packageDir, '.build/plugins/PackageToJS/outputs/Package')
+  return join(wasmScratchPath(packageDir), 'plugins/PackageToJS/outputs/Package')
+}
+
+export function dependenciesCommand(packageDir: string): string[] {
+  return ['swift', 'package', '--scratch-path', wasmScratchPath(packageDir), 'show-dependencies', '--format', 'json']
 }
 
 export function androidScratchPath(packageDir: string, abi: AndroidAbi): string {

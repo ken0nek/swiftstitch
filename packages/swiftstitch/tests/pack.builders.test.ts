@@ -81,10 +81,12 @@ test('with no SDK for the platform installed, the message says so', () => {
   )
 })
 
-test('builds the Wasm product through PackageToJS in release', () => {
-  expect(wasmBuildCommand({ product: 'CalcWasm', sdk: 'swift-6.4.3-RELEASE_wasm' })).toEqual([
+test('builds the Wasm product through PackageToJS in release, apart from the build the author runs in .build', () => {
+  expect(wasmBuildCommand({ product: 'CalcWasm', sdk: 'swift-6.4.3-RELEASE_wasm', packageDir: '/pkg' })).toEqual([
     'swift',
     'package',
+    '--scratch-path',
+    '/pkg/.build/wasm',
     '--swift-sdk',
     'swift-6.4.3-RELEASE_wasm',
     '--allow-writing-to-package-directory',
@@ -94,7 +96,7 @@ test('builds the Wasm product through PackageToJS in release', () => {
     '-c',
     'release',
   ])
-  expect(wasmOutputDir('/pkg')).toBe('/pkg/.build/plugins/PackageToJS/outputs/Package')
+  expect(wasmOutputDir('/pkg')).toBe('/pkg/.build/wasm/plugins/PackageToJS/outputs/Package')
 })
 
 test('builds the Android product per ABI, each in its own scratch path', () => {

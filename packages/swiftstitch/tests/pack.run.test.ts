@@ -9,10 +9,11 @@ import { capture } from '../src/run'
 setDefaultTimeout(60_000)
 
 const fakeSwift = `#!/bin/sh
+echo "$*" >>"$(dirname "$0")/../swift.log"
 case "$*" in
   --version) echo "Swift version 6.4.3 (swift-6.4.3-RELEASE)" ;;
   "sdk list") echo swift-6.4.3-RELEASE_wasm ;;
-  "package show-dependencies"*) cat "$(dirname "$0")/../dependencies.json" ;;
+  package*show-dependencies*) cat "$(dirname "$0")/../dependencies.json" ;;
   package*) exit 0 ;;
   *) exit 1 ;;
 esac
@@ -30,6 +31,7 @@ interface Packed extends Awaited<ReturnType<typeof runPack>> {
   printed: string[]
   load: () => Promise<Record<string, any>>
   read: (path: string) => Promise<string>
+  swift: string[]
 }
 
 async function packed(options: Partial<PackOptions> & { skeleton?: unknown; graph?: string; bridge?: boolean; module?: string | Buffer; license?: string; readme?: string; config?: object; swiftpm?: unknown }, body: (result: Packed) => Promise<void>): Promise<void> {
@@ -40,7 +42,7 @@ async function packed(options: Partial<PackOptions> & { skeleton?: unknown; grap
   const printed: string[] = []
   try {
     const packageDir = join(root, 'package')
-    const output = join(packageDir, '.build/plugins/PackageToJS/outputs/Package')
+    const output = join(packageDir, '.build/wasm/plugins/PackageToJS/outputs/Package')
     await mkdir(join(output, 'platforms'), { recursive: true })
     await mkdir(join(root, 'bin'))
     await writeFile(join(root, 'bin/swift'), fakeSwift)
@@ -71,7 +73,8 @@ async function packed(options: Partial<PackOptions> & { skeleton?: unknown; grap
       return (await (await import(join(root, 'package/node.js'))).init()).exports
     }
     const read = (path: string) => capture(['tar', '-xzOf', result.tarball, `package/${path}`], { cwd: root })
-    await body({ ...result, printed, load, read })
+    const swift = (await readFile(join(root, 'swift.log'), 'utf8')).trim().split('\n')
+    await body({ ...result, printed, load, read, swift })
   } finally {
     console.log = log
     process.env.PATH = PATH
@@ -196,6 +199,14 @@ test('"UNLICENSED" in the config says how the package may be used, so no notice 
   })
   await packed({ config: { license: 'MIT' } }, async ({ printed }) => {
     expect(printed.filter(line => line.includes('no license file'))).toHaveLength(1)
+  })
+})
+
+test("no Swift command of pack uses the package's own .build, where it and the author's native build would each delete what the other compiled", async () => {
+  await packed({}, async ({ swift }) => {
+    const commands = swift.filter(args => args.startsWith('package '))
+    expect(commands.length).toBeGreaterThan(1)
+    for (const args of commands) expect(args).toMatch(/ --scratch-path \S+\/package\/\.build\/wasm /)
   })
 })
 

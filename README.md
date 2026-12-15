@@ -80,7 +80,7 @@ You need:
   on disk.
 - The [Swift SDK for WebAssembly](https://www.swift.org/documentation/articles/wasm-getting-started.html)
   of the same version, a 93 MB download.
-- About 1 GB for the build directory of each package you pack.
+- About 1 GB for the build directory of each package you pack, `.build/wasm`.
 - Chrome, Chromium or Edge, for the `browser` row.
 
 ```sh

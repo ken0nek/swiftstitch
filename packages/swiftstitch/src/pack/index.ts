@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { capture, run } from '../run.ts'
 import { buildAndroid } from './android.ts'
 import { assemblePackage, type PackRecord } from './assemble.ts'
-import { derivedSdkId, findWasmOpt, installedSdks, wasmBuildCommand, wasmOptNotice, wasmOutputDir } from './builders.ts'
+import { dependenciesCommand, derivedSdkId, findWasmOpt, installedSdks, wasmBuildCommand, wasmOptNotice, wasmOutputDir } from './builders.ts'
 import { readIntegerChecks, uncheckedNotice } from './checks.ts'
 import { readConfig, selectTargets } from './config.ts'
 import { authorLicenses, licenseField, missingLicensesNotice, namedDependenciesNotice, noLicenseNotice, readmes, thirdPartyLicenses, type Dependency } from './licenses.ts'
@@ -46,7 +46,7 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
 
   const wasmOptPath = findWasmOpt(process.env)
   const wasmOpt = wasmOptPath && (await capture([wasmOptPath, '--version'], { cwd: packageDir })).trim()
-  await run(wasmBuildCommand({ product: config.wasm.product, sdk: wasmSdk }), { cwd: packageDir })
+  await run(wasmBuildCommand({ product: config.wasm.product, sdk: wasmSdk, packageDir }), { cwd: packageDir })
   await recordPack(packageDir)
   if (!wasmOpt) console.log(wasmOptNotice())
   const integerChecks = await readIntegerChecks(packageDir)
@@ -62,7 +62,7 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
       ? { ...(await readAndroidNames(packageDir)), swiftToCxxDir: join(swiftResources, 'swiftToCxx') }
       : undefined
 
-  const { dependencies } = JSON.parse(await capture(['swift', 'package', 'show-dependencies', '--format', 'json'], { cwd: packageDir })) as { dependencies: Dependency[] }
+  const { dependencies } = JSON.parse(await capture(dependenciesCommand(packageDir), { cwd: packageDir })) as { dependencies: Dependency[] }
   const thirdParty = await thirdPartyLicenses(dependencies, swiftResources && join(swiftResources, '../../share/swift/LICENSE.txt'))
   const author = await authorLicenses(packageDir)
   console.log(sourceNotice(config))
