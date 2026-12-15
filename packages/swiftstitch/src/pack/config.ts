@@ -16,6 +16,8 @@ export interface PackConfig {
   version: string
   /** `license` in the packed package.json. Without it, that field names the license file. */
   license?: string
+  /** `private` in the packed package.json, which makes `npm publish` refuse the tarball. */
+  private?: boolean
   wasm: { product: string }
   /** `source` puts `Package.swift` and `Sources/` in the tarball, for anyone who installs it to read. */
   swiftpm?: { product: string; source: boolean }
@@ -50,6 +52,10 @@ export function parseConfig(input: unknown): PackConfig {
     throw new Error(`${CONFIG_FILE}: version 0.0.0 is the placeholder PackageToJS writes; set a real version`)
   }
   if (raw.license !== undefined) config.license = nonEmptyString(raw.license, 'license')
+  if (raw.private !== undefined) {
+    if (typeof raw.private !== 'boolean') throw new Error(`${CONFIG_FILE}: private must be true or false`)
+    config.private = raw.private
+  }
   if (raw.swiftpm !== undefined) {
     const { product, source = false } = record(raw.swiftpm, 'swiftpm')
     if (typeof source !== 'boolean') throw new Error(`${CONFIG_FILE}: swiftpm.source must be true or false`)

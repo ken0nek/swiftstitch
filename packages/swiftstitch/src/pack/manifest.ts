@@ -14,6 +14,7 @@ interface EntryPoint {
 export interface PackedPackageJson {
   name: string
   version: string
+  private?: true
   license?: string
   type: 'module'
   exports: {
@@ -73,6 +74,7 @@ export function composePackageJson(
   const manifest: PackedPackageJson = {
     name: config.name,
     version: config.version,
+    ...(config.private && { private: true as const }),
     ...(options.licenses?.field && { license: options.licenses.field }),
     type: 'module',
     exports: {

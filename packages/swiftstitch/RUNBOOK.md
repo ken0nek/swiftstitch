@@ -137,6 +137,7 @@ has every block.
 |---|---|
 | `name`, `version` | Required. The npm name and version. `0.0.0` is rejected |
 | `license` | The text of `license` in the packed `package.json`, such as `MIT`. Without it, that field names [your license file](#licenses) |
+| `private` | `true` puts `"private": true` in the packed `package.json`, so `npm publish` refuses the tarball. The default is `false` |
 | `wasm.product` | Required. The executable product |
 | `swiftpm.product` | The library product the `swiftpm` row of `verify` calls |
 | `swiftpm.source` | `true` ships [your Swift source](#your-swift-source). The default is `false` |

@@ -85,3 +85,8 @@ test('license is an optional text for package.json', () => {
   expect(parseConfig({ ...base, license: 'MIT' }).license).toBe('MIT')
   expect(() => parseConfig({ ...base, license: '' })).toThrow('license must be a non-empty string')
 })
+
+test('private is true or false, and any other value is refused rather than read as public', () => {
+  expect(parseConfig({ ...base, private: true }).private).toBe(true)
+  expect(() => parseConfig({ ...base, private: 'true' })).toThrow(/private must be true or false/)
+})

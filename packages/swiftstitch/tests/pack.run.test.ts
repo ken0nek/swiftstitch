@@ -170,6 +170,15 @@ test('a package with no license still packs, says so once, and claims none', asy
   })
 })
 
+test('"private": true in the config is in the packed package.json, so npm publish refuses the tarball', async () => {
+  await packed({ config: { private: true } }, async ({ read }) => {
+    expect(JSON.parse(await read('package.json')).private).toBe(true)
+  })
+  await packed({}, async ({ read }) => {
+    expect('private' in JSON.parse(await read('package.json'))).toBe(false)
+  })
+})
+
 test("the author's README is in the tarball, so the npm page shows it", async () => {
   await packed({ readme: '# Calc' }, async ({ read }) => {
     expect(await read('README.md')).toBe('# Calc')
