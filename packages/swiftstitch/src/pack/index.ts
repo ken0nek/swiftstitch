@@ -5,10 +5,10 @@ import { join, resolve } from 'node:path'
 import { capture, run } from '../run.ts'
 import { buildAndroid } from './android.ts'
 import { assemblePackage, type PackRecord } from './assemble.ts'
-import { dependenciesCommand, derivedSdkId, findWasmOpt, installedSdks, wasmBuildCommand, wasmOptNotice, wasmOutputDir } from './builders.ts'
+import { dependenciesCommand, derivedSdkId, findWasmOpt, installedSdks, manifestCommand, wasmBuildCommand, wasmOptNotice, wasmOutputDir, wasmScratchPath } from './builders.ts'
 import { readIntegerChecks, uncheckedNotice } from './checks.ts'
 import { readConfig, selectTargets } from './config.ts'
-import { authorLicenses, licenseField, missingLicensesNotice, namedDependenciesNotice, noLicenseNotice, readmes, thirdPartyLicenses, type Dependency } from './licenses.ts'
+import { authorLicenses, leftOutNotice, licenseField, missingLicensesNotice, namedDependenciesNotice, noLicenseNotice, readmes, thirdPartyLicenses, unusedDependencies, type Dependency } from './licenses.ts'
 import { NITRO_ANDROID_SOURCE_DIR, sourceNotice } from './manifest.ts'
 import { readAndroidNames, readModuleName, resolveNitrogen, runNitrogen } from './nitro.ts'
 import { refusePaths } from './paths.ts'
@@ -62,13 +62,20 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
       ? { ...(await readAndroidNames(packageDir)), swiftToCxxDir: join(swiftResources, 'swiftToCxx') }
       : undefined
 
-  const { dependencies } = JSON.parse(await capture(dependenciesCommand(packageDir), { cwd: packageDir })) as { dependencies: Dependency[] }
-  const thirdParty = await thirdPartyLicenses(dependencies, swiftResources && join(swiftResources, '../../share/swift/LICENSE.txt'))
+  const graph = JSON.parse(await capture(dependenciesCommand(packageDir), { cwd: packageDir })) as Dependency
+  const packed = targets.map(target => (target === 'nitro' ? config.nitro!.target : config[target]!.product))
+  const manifestScratch = await mkdtemp(join(tmpdir(), 'swiftstitch-manifests-'))
+  const unused = await unusedDependencies(graph, packed, dependency => {
+    const own = dependency === graph
+    return capture(manifestCommand(own ? wasmScratchPath(packageDir) : manifestScratch), { cwd: own ? packageDir : dependency.path }).then(JSON.parse)
+  }).finally(() => rm(manifestScratch, { recursive: true, force: true }))
+  const thirdParty = await thirdPartyLicenses(graph.dependencies, swiftResources && join(swiftResources, '../../share/swift/LICENSE.txt'), unused)
   const author = await authorLicenses(packageDir)
   console.log(sourceNotice(config))
   // Not for every configured license: `MIT` with no text beside it still does not say the terms.
   if (author.length === 0 && config.license !== 'UNLICENSED') console.log(noLicenseNotice(packageDir))
   if (thirdParty.named.length > 0) console.log(namedDependenciesNotice(thirdParty.named))
+  if (thirdParty.leftOut.length > 0) console.log(leftOutNotice(thirdParty.leftOut))
   if (thirdParty.missing.length > 0) console.log(missingLicensesNotice(thirdParty.missing))
 
   const stageDir = await mkdtemp(join(tmpdir(), 'swiftstitch-pack-'))

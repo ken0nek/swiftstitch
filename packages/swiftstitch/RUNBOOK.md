@@ -201,11 +201,17 @@ there is no such file, `pack` says so and goes on. It says nothing when `license
 package ships, each read from the version you built with:
 
 - JavaScriptKit, whose JavaScript is in `wasm/`. Without its license `pack` stops.
-- Every other dependency of your Swift package, with its name, version and address.
-  `pack` prints those names, because one of them can be a private package. It also
-  names one that has no license file.
+- Every other package that a target of a product you pack depends on, with its
+  name, version and address. `pack` prints those names, because one of them can be a
+  private package. It also names one that has no license file.
 - Swift, when the package has the Android target: the runtime libraries, and the
   toolchain's headers when the Nitro target is there too.
+
+A dependency that no such target reaches has no code in the package, so its license
+is left out, and `pack` prints its name. `pack` finds this in the `Package.swift` of
+your package and of each dependency on the way. It does not compare platforms: a
+dependency for another platform stays, and so does one that only a plugin or a macro
+uses. Where `pack` cannot read a `Package.swift` or cannot tell, the license stays.
 
 ### `wasm-opt`
 

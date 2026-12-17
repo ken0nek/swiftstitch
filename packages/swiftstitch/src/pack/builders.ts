@@ -98,6 +98,11 @@ export function dependenciesCommand(packageDir: string): string[] {
   return ['swift', 'package', '--scratch-path', wasmScratchPath(packageDir), 'show-dependencies', '--format', 'json']
 }
 
+// Not without a scratch path: SwiftPM then writes a `.build` beside the `Package.swift` it reads, which is a dependency's directory.
+export function manifestCommand(scratchPath: string): string[] {
+  return ['swift', 'package', '--scratch-path', scratchPath, 'dump-package']
+}
+
 export function androidScratchPath(packageDir: string, abi: AndroidAbi): string {
   return join(packageDir, '.build', `android-${abi}`)
 }

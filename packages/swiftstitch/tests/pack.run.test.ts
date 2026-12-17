@@ -14,6 +14,7 @@ case "$*" in
   --version) echo "Swift version 6.4.3 (swift-6.4.3-RELEASE)" ;;
   "sdk list") echo swift-6.4.3-RELEASE_wasm ;;
   package*show-dependencies*) cat "$(dirname "$0")/../dependencies.json" ;;
+  package*dump-package*) cat "$(dirname "$0")/../manifests/$(basename "$PWD").json" ;;
   package*) exit 0 ;;
   *) exit 1 ;;
 esac
@@ -34,8 +35,28 @@ interface Packed extends Awaited<ReturnType<typeof runPack>> {
   swift: string[]
 }
 
-async function packed(options: Partial<PackOptions> & { skeleton?: unknown; graph?: string; bridge?: boolean; module?: string | Buffer; license?: string; readme?: string; config?: object; swiftpm?: unknown }, body: (result: Packed) => Promise<void>): Promise<void> {
-  const { skeleton, graph, bridge = true, module = 'wasm '.repeat(100), license, readme, config, swiftpm, ...packOptions } = options
+interface Fixture {
+  skeleton?: unknown
+  graph?: string
+  bridge?: boolean
+  module?: string | Buffer
+  license?: string
+  readme?: string
+  config?: object
+  swiftpm?: unknown
+  /** What `show-dependencies` lists beside JavaScriptKit. Each gets a directory with a LICENSE that holds its name. */
+  dependencies?: PackageNode[]
+  /** What `dump-package` prints in the directory of each name. Where there is none, the command fails. */
+  manifests?: Record<string, unknown>
+}
+
+interface PackageNode {
+  name: string
+  dependencies?: PackageNode[]
+}
+
+async function packed(options: Partial<PackOptions> & Fixture, body: (result: Packed) => Promise<void>): Promise<void> {
+  const { skeleton, graph, bridge = true, module = 'wasm '.repeat(100), license, readme, config, swiftpm, dependencies = [], manifests = {}, ...packOptions } = options
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-pack-run-'))
   const { PATH, JAVASCRIPTKIT_WASM_OPT_EXEC } = process.env
   const log = console.log
@@ -61,7 +82,15 @@ async function packed(options: Partial<PackOptions> & { skeleton?: unknown; grap
     await mkdir(join(root, 'javascriptkit'))
     await writeFile(join(root, 'javascriptkit/LICENSE'), 'MIT License, JavaScriptKit')
     const javascriptkit = { identity: 'javascriptkit', name: 'JavaScriptKit', url: 'https://example.com/jsk.git', version: '0.65.0', path: join(root, 'javascriptkit'), dependencies: [] }
-    await writeFile(join(root, 'dependencies.json'), JSON.stringify({ dependencies: [javascriptkit] }))
+    const listed = async ({ name, dependencies = [] }: PackageNode): Promise<object> => {
+      const path = join(root, name.toLowerCase())
+      await mkdir(path, { recursive: true })
+      await writeFile(join(path, 'LICENSE'), `the license of ${name}`)
+      return { identity: name.toLowerCase(), name, url: path, version: '1.0.0', path, dependencies: await Promise.all(dependencies.map(listed)) }
+    }
+    await writeFile(join(root, 'dependencies.json'), JSON.stringify({ dependencies: [javascriptkit, ...(await Promise.all(dependencies.map(listed)))] }))
+    await mkdir(join(root, 'manifests'))
+    for (const [name, manifest] of Object.entries(manifests)) await writeFile(join(root, `manifests/${name}.json`), JSON.stringify(manifest))
     if (license !== undefined) await writeFile(join(packageDir, 'LICENSE'), license)
     if (readme !== undefined) await writeFile(join(packageDir, 'README.md'), readme)
     process.env.PATH = `${join(root, 'bin')}:${PATH}`
@@ -200,6 +229,44 @@ test('"UNLICENSED" in the config says how the package may be used, so no notice 
   await packed({ config: { license: 'MIT' } }, async ({ printed }) => {
     expect(printed.filter(line => line.includes('no license file'))).toHaveLength(1)
   })
+})
+
+const manifest = (products: string[], targets: Record<string, [product: string, of: string][]>, dependencies: string[]) => ({
+  toolsVersion: { _version: '6.4.0' },
+  products: products.map(name => ({ name, targets: [name] })),
+  dependencies: dependencies.map(identity => ({ sourceControl: [{ identity }] })),
+  targets: Object.entries(targets).map(([name, uses]) => ({ name, dependencies: uses.map(([product, of]) => ({ product: [product, of, null, null] })), pluginUsages: null })),
+})
+
+const dependencies = [{ name: 'Big', dependencies: [{ name: 'Unused' }] }]
+const big = manifest(['Plain', 'Other'], { Plain: [], Other: [['Unused', 'Unused']] }, ['unused'])
+const calc = (product: string) => manifest(['CalcWasm'], { CalcWasm: [[product, 'Big'], ['JavaScriptKit', 'JavaScriptKit']] }, ['big', 'javascriptkit'])
+
+test('the license of a dependency that no target of the packed product reaches is not in the tarball, and pack names what it left out', async () => {
+  await packed({ dependencies, manifests: { package: calc('Plain'), big } }, async ({ printed, read, swift }) => {
+    const notice = await read('THIRD-PARTY-LICENSES.txt')
+    expect(notice).toContain('the license of Big')
+    expect(notice).toContain('MIT License, JavaScriptKit')
+    expect(notice).not.toContain('Unused')
+    expect(printed.filter(line => line.includes('names your dependencies'))).toEqual(['swiftstitch pack: THIRD-PARTY-LICENSES.txt names your dependencies, for everyone to read: Big.'])
+    expect(printed.filter(line => line.includes('leaves out'))).toEqual(['swiftstitch pack: THIRD-PARTY-LICENSES.txt leaves out Unused: no target that pack builds depends on it.'])
+    const dumps = swift.filter(args => args.endsWith(' dump-package'))
+    expect(dumps).toHaveLength(2)
+    expect(dumps[0]).toMatch(/ --scratch-path \S+\/package\/\.build\/wasm /)
+    expect(dumps[1]).toMatch(/ --scratch-path \S+ /)
+    expect(dumps[1]).not.toContain('/package/')
+  })
+})
+
+test('the license of a dependency stays when a target reaches it, and when a Package.swift on the way cannot be read', async () => {
+  const kept = async ({ printed, read }: Packed) => {
+    expect(await read('THIRD-PARTY-LICENSES.txt')).toContain('the license of Unused')
+    expect(printed.join('\n')).toContain('for everyone to read: Big, Unused.')
+    expect(printed.join('\n')).not.toContain('leaves out')
+  }
+  await packed({ dependencies, manifests: { package: calc('Other'), big } }, kept)
+  await packed({ dependencies, manifests: { package: calc('Plain') } }, kept)
+  await packed({ dependencies, manifests: { big } }, kept)
 })
 
 test("no Swift command of pack uses the package's own .build, where it and the author's native build would each delete what the other compiled", async () => {
