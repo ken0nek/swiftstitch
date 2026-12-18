@@ -2,6 +2,7 @@ import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { readJsonFile } from '../json.ts'
 import { ndkBin, ndkSysrootLibDir } from '../pack/android.ts'
 import type { PackRecord } from '../pack/assemble.ts'
 import { androidTriple, type AndroidAbi } from '../pack/config.ts'
@@ -48,7 +49,14 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
   const tarball = resolve(options.tarball)
   const packageDir = resolve(options.packageDir)
   const casesDir = join(packageDir, 'verify')
-  const expected = JSON.parse(await readFile(join(casesDir, 'expected.json'), 'utf8')) as ExpectedTable
+  const expectedFile = join(casesDir, 'expected.json')
+  if (!existsSync(expectedFile)) {
+    throw new Error(`no verify/expected.json in ${packageDir}. Run verify in the Swift package, or pass --package-dir <the Swift package>.`)
+  }
+  const expected = (await readJsonFile(expectedFile)) as ExpectedTable
+  await access(join(casesDir, 'cases.mjs'))
+  // Not left to `npm install`: for a path with no file it prints ten lines that call the tarball corrupted.
+  if (!existsSync(tarball)) throw new Error(`no file at ${tarball}. \`pack\` prints the path of the tarball it wrote.`)
 
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-verify-'))
   try {
@@ -69,7 +77,6 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
       return { runtime, status: passed(cases) ? 'ok' : 'failed', cases }
     }
 
-    await access(join(casesDir, 'cases.mjs'))
     await cp(casesDir, join(nodeDir, CASES_DIR), { recursive: true })
     const node = settle('node', async () => {
       await writeFile(join(nodeDir, 'run.mjs'), nodeRunnerSource(packageName))

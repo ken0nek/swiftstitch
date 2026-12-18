@@ -1,5 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJsonFile } from '../json.ts'
 
 export const CONFIG_FILE = 'swiftstitch.json'
 
@@ -112,13 +113,10 @@ export function parseConfig(input: unknown): PackConfig {
 
 export async function readConfig(packageDir: string): Promise<PackConfig> {
   const path = join(packageDir, CONFIG_FILE)
-  let text: string
-  try {
-    text = await readFile(path, 'utf8')
-  } catch {
-    throw new Error(`no ${CONFIG_FILE} in ${packageDir}`)
+  if (!existsSync(path)) {
+    throw new Error(`no ${CONFIG_FILE} in ${packageDir}. Run \`swiftstitch init\` there, or pass --package-dir <the Swift package>.`)
   }
-  return parseConfig(JSON.parse(text))
+  return parseConfig(await readJsonFile(path))
 }
 
 export function selectTargets(config: PackConfig, options: { experimental: boolean }): TargetSelection {

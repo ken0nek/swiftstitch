@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { atLeast } from './doctor.ts'
+import { readJsonFile } from './json.ts'
 import { CONFIG_FILE, parseConfig } from './pack/config.ts'
 import { capture } from './run.ts'
 
@@ -385,7 +386,7 @@ export async function runInit(options: { packageDir: string; dryRun: boolean; pr
     checkToolsVersion(dump)
     const library = pickLibrary(dump, options.product)
     const module = moduleName(library.target)
-    const config = exists(CONFIG_FILE) ? parseConfig(JSON.parse(await readFile(join(packageDir, CONFIG_FILE), 'utf8'))) : undefined
+    const config = exists(CONFIG_FILE) ? parseConfig(await readJsonFile(join(packageDir, CONFIG_FILE))) : undefined
     const hasFacade = dump.targets.some(({ name }) => name === `${library.target}JS`)
     const facade = hasFacade ? { forwarded: [], leftOut: [], members: [] } : facadeOf(await readSymbols(packageDir, scratch, module), module)
     const plan = planInit({ dump, library, exists, config, facade })

@@ -52,7 +52,7 @@ targets apart, and they do not change the exit code.
 Every command exits 0 when it did its work. It exits 1 when the run failed: a
 build, a missing tool, or a `verify` row that differs from the expected table. It
 exits 2 when the command line is wrong (an unknown command or flag, a flag
-without its value, a missing tarball). The reason is one line on stderr, so a
+without its value, `verify` without a tarball). The reason is one line on stderr, so a
 script can tell a typo from a failed run.
 
 Both commands use the `swift` on `PATH`. `pack` derives the Swift SDK id from

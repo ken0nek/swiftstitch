@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { capture } from '../src/run'
@@ -153,4 +153,45 @@ test('--flag=value is the same as --flag value', async () => {
 test('--version prints the package version and exits 0', async () => {
   const { stdout, stderr, code } = await spawn(['--version'])
   expect({ stdout, stderr, code }).toEqual({ stdout: `${manifest.version}\n`, stderr: '', code: 0 })
+})
+
+test('a JSON file with a mistake in it is named in the error', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'swiftstitch-json-'))
+  try {
+    await writeFile(join(cwd, 'swiftstitch.json'), '{ "name": "hello", }')
+    const pack = await spawn(['pack', '--package-dir', cwd])
+    expect({ code: pack.code, names: pack.stderr.includes(join(cwd, 'swiftstitch.json')) }).toEqual({ code: 1, names: true })
+    await mkdir(join(cwd, 'verify'))
+    await writeFile(join(cwd, 'verify/expected.json'), '{ "greet": "Hello, npm", }')
+    const verify = await spawn(['verify', 't.tgz', '--package-dir', cwd])
+    expect({ code: verify.code, names: verify.stderr.includes(join(cwd, 'verify/expected.json')) }).toEqual({ code: 1, names: true })
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+test('pack and verify outside a package say what to run, in one line', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'swiftstitch-nowhere-'))
+  try {
+    const pack = await spawn(['pack'], cwd)
+    expect({ code: pack.code, lines: pack.stderr.trimEnd().split('\n').length, next: pack.stderr.includes('swiftstitch init') && pack.stderr.includes('--package-dir') }).toEqual({ code: 1, lines: 1, next: true })
+    const verify = await spawn(['verify', 't.tgz'], cwd)
+    expect({ code: verify.code, lines: verify.stderr.trimEnd().split('\n').length, raw: verify.stderr.includes('ENOENT'), next: verify.stderr.includes('--package-dir') }).toEqual({ code: 1, lines: 1, raw: false, next: true })
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+test('verify with a tarball path that has no file says so in one line, and npm does not run', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'swiftstitch-notarball-'))
+  try {
+    await mkdir(join(cwd, 'verify'))
+    await writeFile(join(cwd, 'verify/expected.json'), '{}')
+    await writeFile(join(cwd, 'verify/cases.mjs'), 'export const run = () => ({})\n')
+    const tarball = join(cwd, 'out/hello-0.1.1.tgz')
+    const { stdout, stderr, code } = await spawn(['verify', tarball], cwd)
+    expect({ code, stdout, lines: stderr.trimEnd().split('\n').length, names: stderr.includes(tarball), npm: stderr.includes('npm ') }).toEqual({ code: 1, stdout: '', lines: 1, names: true, npm: false })
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
 })

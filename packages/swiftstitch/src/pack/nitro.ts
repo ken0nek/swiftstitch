@@ -1,6 +1,8 @@
-import { mkdir, readFile, rm, symlink } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, rm, symlink } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { readJsonFile } from '../json.ts'
 import { run } from '../run.ts'
 import { nitrogenCommand } from './builders.ts'
 
@@ -22,12 +24,8 @@ export function resolveNitrogen(): Nitrogen {
 
 export async function readModuleName(packageDir: string): Promise<string> {
   const path = join(packageDir, 'nitro.json')
-  let config: { apple?: { moduleName?: unknown } }
-  try {
-    config = JSON.parse(await readFile(path, 'utf8'))
-  } catch {
-    throw new Error(`the nitro target needs a nitro.json in ${packageDir}`)
-  }
+  if (!existsSync(path)) throw new Error(`the nitro target needs a nitro.json in ${packageDir}`)
+  const config = (await readJsonFile(path)) as { apple?: { moduleName?: unknown } }
   const moduleName = config.apple?.moduleName
   if (typeof moduleName !== 'string' || moduleName.length === 0) {
     throw new Error(`${path}: apple.moduleName must be a non-empty string`)
@@ -49,7 +47,7 @@ export async function runNitrogen(stageDir: string, nitrogen: Nitrogen): Promise
 
 export async function readAndroidNames(packageDir: string): Promise<{ cxxLibName: string; namespace: string[]; cxxNamespace: string[] }> {
   const path = join(packageDir, 'nitro.json')
-  const config = JSON.parse(await readFile(path, 'utf8')) as {
+  const config = (await readJsonFile(path)) as {
     cxxNamespace?: unknown
     android?: { cxxLibName?: unknown; namespace?: unknown }
   }
