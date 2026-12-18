@@ -158,6 +158,7 @@ library in the user's directory. After a change in `verify/` alone, run only `ve
 
 | In the row | What it means | What to do |
 |---|---|---|
+| `"status": "mismatch"` on `node` and `browser` while `swiftpm` passes | The tarball can be older than the Swift source. `verify` says so on stderr when a `.swift` file under `Sources/` is newer than the tarball. It cannot see every such change | Pack again, then verify again, with or without that line. If the rows still differ after the new pack, go on as for any `mismatch` |
 | `"status": "mismatch"` | The function returned something else | Decide which value is right from what the function is meant to do. Fix the code or the case. Change the table only when the table was wrong |
 | `"status": "missing"` | This runtime did not report the case | Add it to `cases.mjs` or to `main.swift` |
 | `"status": "unexpected"` | The case has no expected value for this runtime | Add one to `expected.json` |

@@ -1,4 +1,5 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 const stampFile = (packageDir: string) => join(packageDir, '.build/swiftstitch-last-pack')
@@ -16,4 +17,20 @@ export async function packedAt(packageDir: string): Promise<number | undefined> 
     info => info.mtimeMs,
     () => undefined,
   )
+}
+
+export async function newestSwiftSource(dir: string): Promise<{ path: string; mtimeMs: number } | undefined> {
+  if (!existsSync(dir)) return undefined
+  let newest: { path: string; mtimeMs: number } | undefined
+  for (const entry of await readdir(dir, { recursive: true })) {
+    if (!entry.endsWith('.swift')) continue
+    // Not left to throw: `readdir` also lists a link that points at nothing, such as an editor's lock file.
+    const mtimeMs = await stat(join(dir, entry)).then(
+      info => info.mtimeMs,
+      () => undefined,
+    )
+    if (mtimeMs === undefined) continue
+    if (!newest || mtimeMs > newest.mtimeMs) newest = { path: join(dir, entry), mtimeMs }
+  }
+  return newest
 }

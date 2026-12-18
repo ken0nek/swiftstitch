@@ -176,7 +176,7 @@ test('pack and verify outside a package say what to run, in one line', async () 
     const pack = await spawn(['pack'], cwd)
     expect({ code: pack.code, lines: pack.stderr.trimEnd().split('\n').length, next: pack.stderr.includes('swiftstitch init') && pack.stderr.includes('--package-dir') }).toEqual({ code: 1, lines: 1, next: true })
     const verify = await spawn(['verify', 't.tgz'], cwd)
-    expect({ code: verify.code, lines: verify.stderr.trimEnd().split('\n').length, raw: verify.stderr.includes('ENOENT'), next: verify.stderr.includes('--package-dir') }).toEqual({ code: 1, lines: 1, raw: false, next: true })
+    expect({ code: verify.code, lines: verify.stderr.trimEnd().split('\n').length, raw: verify.stderr.includes('ENOENT'), next: verify.stderr.includes('--package-dir') && verify.stderr.includes('RUNBOOK.md') }).toEqual({ code: 1, lines: 1, raw: false, next: true })
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }

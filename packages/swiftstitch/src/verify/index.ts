@@ -1,12 +1,13 @@
-import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { readJsonFile } from '../json.ts'
 import { ndkBin, ndkSysrootLibDir } from '../pack/android.ts'
 import type { PackRecord } from '../pack/assemble.ts'
 import { androidTriple, type AndroidAbi } from '../pack/config.ts'
 import { PACK_RECORD_FILE } from '../pack/manifest.ts'
+import { newestSwiftSource } from '../pack/stamp.ts'
 import { capture } from '../run.ts'
 import { BROWSER_RUNTIME, NO_BROWSER_NOTE, findBrowser, runBrowserConsumer } from './browser.ts'
 import { compareResults, passed, type CaseResult, type ExpectedTable, type Runtime } from './compare.ts'
@@ -51,12 +52,19 @@ export async function runVerify(options: VerifyOptions): Promise<RuntimeResult[]
   const casesDir = join(packageDir, 'verify')
   const expectedFile = join(casesDir, 'expected.json')
   if (!existsSync(expectedFile)) {
-    throw new Error(`no verify/expected.json in ${packageDir}. Run verify in the Swift package, or pass --package-dir <the Swift package>.`)
+    throw new Error(`no verify/expected.json in ${packageDir}. Run verify in the Swift package, or pass --package-dir <the Swift package>. If this is the package, it has no test cases yet: RUNBOOK.md has their form under What verify runs.`)
   }
   const expected = (await readJsonFile(expectedFile)) as ExpectedTable
   await access(join(casesDir, 'cases.mjs'))
   // Not left to `npm install`: for a path with no file it prints ten lines that call the tarball corrupted.
-  if (!existsSync(tarball)) throw new Error(`no file at ${tarball}. \`pack\` prints the path of the tarball it wrote.`)
+  const packed = await stat(tarball).catch(() => undefined)
+  if (!packed) throw new Error(`no file at ${tarball}. \`pack\` prints the path of the tarball it wrote.`)
+  // Not the time `pack` records in the package: that is the last pack, and this tarball can be an older one.
+  const source = await newestSwiftSource(join(packageDir, 'Sources'))
+  if (source && source.mtimeMs > packed.mtimeMs) {
+    const log = options.log ?? console.log
+    log(`swiftstitch verify: ${relative(packageDir, source.path)} is newer than this tarball, so the rows that run the tarball can check an older build. Run \`swiftstitch pack\`, then verify again.`)
+  }
 
   const root = await mkdtemp(join(tmpdir(), 'swiftstitch-verify-'))
   try {

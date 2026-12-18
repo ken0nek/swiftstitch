@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { wasmScratchPath } from '../pack/builders.ts'
 import { readConfig, type PackConfig } from '../pack/config.ts'
 import { readAndroidNames, readModuleName } from '../pack/nitro.ts'
-import { packedAt } from '../pack/stamp.ts'
+import { newestSwiftSource, packedAt } from '../pack/stamp.ts'
 import { androidFacadeSource, androidNeedsSupport, androidOmissions, androidSupportHeaderSource, androidSupportSource } from './android.ts'
 import { androidHybridClassName, androidHybridHeaderSource, androidHybridSource } from './androidHybrid.ts'
 import { buildModel } from './model.ts'
@@ -84,20 +84,8 @@ export async function skeletonPath(packageDir: string, facade: string): Promise<
   return found[0]
 }
 
-async function newestFacadeSource(packageDir: string, facade: string): Promise<{ path: string; mtimeMs: number } | undefined> {
-  const dir = join(packageDir, 'Sources', facade)
-  if (!existsSync(dir)) return undefined
-  let newest: { path: string; mtimeMs: number } | undefined
-  for (const entry of await readdir(dir, { recursive: true })) {
-    if (!entry.endsWith('.swift')) continue
-    const { mtimeMs } = await stat(join(dir, entry))
-    if (!newest || mtimeMs > newest.mtimeMs) newest = { path: join(dir, entry), mtimeMs }
-  }
-  return newest
-}
-
 async function warnIfFacadeIsNewerThanPack(packageDir: string, facade: string, skeleton: string): Promise<void> {
-  const source = await newestFacadeSource(packageDir, facade)
+  const source = await newestSwiftSource(join(packageDir, 'Sources', facade))
   if (!source) return
   const packed = Math.max((await stat(skeleton)).mtimeMs, (await packedAt(packageDir)) ?? 0)
   if (source.mtimeMs <= packed) return

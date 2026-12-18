@@ -316,8 +316,9 @@ with the flag on fails to link.
 ## What `verify` runs
 
 `verify` runs `npm install` on the tarball in a new directory under the system
-temp directory, so what JavaScript calls comes from the tarball alone. `--keep` leaves
-the consumers on disk.
+temp directory, so what JavaScript calls comes from the tarball alone. When a `.swift`
+file under `Sources/` is newer than the tarball, `verify` says so before the rows, with
+the `pack` to run. `--keep` leaves the consumers on disk.
 
 The `node`, `browser` and `swiftpm` rows run at the same time. The `swiftpm` row
 compiles your library every time: from the tarball when that holds [the
