@@ -1,6 +1,6 @@
 {
   "name": "swiftstitch",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pack a Swift package into one npm package for Node and browsers, then install it and check its results there against the same Swift running natively.",
   "keywords": [
     "swift",
