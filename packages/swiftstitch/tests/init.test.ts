@@ -394,3 +394,10 @@ test('the README tells a person to delete the starter function its first run lea
   expect(afterTheBlock.length).toBeLessThan(readme.length)
   expect(afterTheBlock).toContain('starterGreeting')
 })
+
+test('the README shows the packed example to install with no Swift, above the first run', async () => {
+  const readme = await readFile(join(import.meta.dirname, '../../../README.md'), 'utf8')
+  const install = readme.match(/^npm install https:\/\/github\.com\/ken0nek\/swiftstitch\/releases\/download\/v\d+\.\d+\.\d+\/calc-\d+\.\d+\.\d+\.tgz$/m)
+  expect(install).not.toBeNull()
+  expect(readme.indexOf(install![0])).toBeLessThan(readme.indexOf('## First run'))
+})

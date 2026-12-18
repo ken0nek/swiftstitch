@@ -69,6 +69,22 @@ browser          ok  27/27 cases
 swiftpm          ok  27/27 cases
 ```
 
+You can call a packed package before you install Swift. With Node 24 or newer, these
+commands install the tarball that `swiftstitch pack` made from
+[`example/calc`](https://github.com/ken0nek/swiftstitch/tree/main/example/calc) and call
+its `greet`:
+
+```sh
+mkdir try-swift && cd try-swift && npm init -y
+npm install https://github.com/ken0nek/swiftstitch/releases/download/v0.3.1/calc-0.1.0.tgz
+node --input-type=module -e "
+  import { init } from 'calc'
+  const { exports: calc } = await init()
+  console.log(calc.greet('npm'))"
+```
+
+It prints `Hello, npm`.
+
 ## First run
 
 You need:

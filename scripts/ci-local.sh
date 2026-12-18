@@ -42,6 +42,24 @@ check_size() {
   fi
 }
 
+check_no_swift_block() {
+  local tarball="$1" dir script output
+  echo "== the README's commands for a machine with no Swift, on the tarball of example/calc =="
+  dir="$(mktemp -d)"
+  script="$(sed -n '/^mkdir try-swift/,/^```$/p' "$repo_root/README.md" | sed '$d' \
+    | sed "s|https://github.com/ken0nek/swiftstitch/releases/download/v[0-9.]*/calc-[0-9.]*\.tgz|$tarball|")"
+  # Not run when the URL is still there: npm would install the file of a release, not the tarball this run packed.
+  if [[ "$script" != *"npm install $tarball"* ]]; then
+    failed+=("the README's commands with no Swift: no install line that takes the tarball")
+  elif output="$(cd "$dir" && bash -e <<<"$script")" && [[ "$(tail -n 1 <<<"$output")" == "Hello, npm" ]]; then
+    echo "-- PASS: the README's commands with no Swift print Hello, npm"
+  else
+    printf '%s\n' "${output:-}"
+    failed+=("the README's commands with no Swift")
+  fi
+  rm -rf "$dir"
+}
+
 check_example() {
   local name="$1" facade="$2" out
   echo "== pack and verify: example/$name =="
@@ -53,6 +71,7 @@ check_example() {
     else
       failed+=("verify example/$name")
     fi
+    if [[ "$name" == calc ]]; then check_no_swift_block "$out"/*.tgz; fi
 
     echo "== the skeleton the build wrote for example/$name against the emit fixture =="
     if cmp "$repo_root/example/$name/.build/wasm/plugins/outputs/$name/$facade/destination/BridgeJS/JavaScript/BridgeJS.json" \
