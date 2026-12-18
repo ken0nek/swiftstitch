@@ -133,6 +133,9 @@ cat > verify/expected.json <<'EOF'
 EOF
 ```
 
+Then delete `starterGreeting` from `Sources/HelloJS/HelloJS.swift`: `init` wrote that
+function for the starter case you just replaced, and your package exports it until you do.
+
 Pack it and check it:
 
 ```sh

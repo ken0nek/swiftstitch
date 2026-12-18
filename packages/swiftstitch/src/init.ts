@@ -15,7 +15,7 @@ const JAVASCRIPTKIT_URL = 'https://github.com/swiftwasm/JavaScriptKit.git'
 const TOOLS_FLOOR = '5.8'
 const MACOS_FLOOR = '13.0'
 const MACOS_FLOOR_SOURCE = 'platforms: [.macOS(.v13)]'
-const STARTER = 'starterGreeting'
+export const STARTER = 'starterGreeting'
 const FIRST_VERSION = '0.1.0'
 
 export interface PackageDump {
@@ -361,6 +361,7 @@ export function formatPlan(plan: InitPlan, options: { dryRun: boolean }): string
       '  verify/cases.mjs           call it from JavaScript',
       '  verify/swiftpm/main.swift  call your library with the same arguments',
       '  verify/expected.json       the result you expect, under the same name',
+      `Then delete ${STARTER} from ${facade} and from verify/, or your package exports it.`,
     )
   }
   if (plan.files.some(({ path }) => path === CONFIG_FILE)) {

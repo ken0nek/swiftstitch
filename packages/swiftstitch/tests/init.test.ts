@@ -381,3 +381,16 @@ test('outside a Swift package init says so', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('the summary says to delete the starter function, and still ends with the two commands', () => {
+  const summary = formatPlan(plan(), { dryRun: false })
+  expect(summary).toMatch(/[Dd]elete `?starterGreeting`?[^]*Sources\/HelloJS\/HelloJS\.swift/)
+  expect(summary.split('\n').slice(-2)).toEqual(['  npx swiftstitch pack --out out', '  npx swiftstitch verify out/hello-0.1.0.tgz'])
+})
+
+test('the README tells a person to delete the starter function its first run leaves in the facade', async () => {
+  const readme = await readFile(join(import.meta.dirname, '../../../README.md'), 'utf8')
+  const afterTheBlock = readme.slice(readme.indexOf("cat > verify/expected.json <<'EOF'"))
+  expect(afterTheBlock.length).toBeLessThan(readme.length)
+  expect(afterTheBlock).toContain('starterGreeting')
+})

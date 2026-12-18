@@ -80,7 +80,8 @@ throwing, has a default value or an attribute, or shares its name.
 **The test cases** call one function, `starterGreeting`, which `init` adds to
 the facade. The `swiftpm` row checks only that a Swift consumer can build and
 import your library. `init` cannot know what your functions should return, so
-replace both with [your own cases](#what-verify-runs).
+replace both with [your own cases](#what-verify-runs). Then delete `starterGreeting`
+from the facade: your package exports it until you do, and `pack` says so each time.
 
 **The tools version.** `Package.swift` needs `swift-tools-version` 5.8 or newer,
 because SwiftPM does not add a feature flag to an older manifest. `init` stops

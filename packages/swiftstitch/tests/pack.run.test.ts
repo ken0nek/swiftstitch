@@ -288,3 +288,16 @@ test('pack says whether the Swift source is in the tarball, and it is there only
     expect((await files(result)).sort()).toEqual(['package/swiftpm/calc/Package.swift', 'package/swiftpm/calc/Sources/Calc/Calc.swift'])
   })
 })
+
+test('pack says once when the facade still exports the starter function of init, and not for a facade without it', async () => {
+  const skeleton = await fixture()
+  const starter = { ...skeleton.exported.functions.find((fn: { name: string }) => fn.name === 'greet'), name: 'starterGreeting', abiName: 'bjs_starterGreeting' }
+  await packed({ skeleton: { ...skeleton, exported: { ...skeleton.exported, functions: [starter, ...skeleton.exported.functions] } } }, async ({ printed }) => {
+    const notices = printed.filter(line => line.includes('starterGreeting'))
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toStartWith('swiftstitch pack: ')
+  })
+  await packed({}, async ({ printed }) => {
+    expect(printed.join('\n')).not.toContain('starterGreeting')
+  })
+})

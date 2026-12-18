@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { STARTER } from '../init.ts'
 import { capture, run } from '../run.ts'
 import { buildAndroid } from './android.ts'
 import { assemblePackage, type PackRecord } from './assemble.ts'
@@ -51,6 +52,9 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
   if (!wasmOpt) console.log(wasmOptNotice())
   const integerChecks = await readIntegerChecks(packageDir)
   if (integerChecks.unchecked.length > 0) console.log(uncheckedNotice(integerChecks.unchecked))
+  if (integerChecks.functions?.includes(STARTER)) {
+    console.log(`swiftstitch pack: the package exports ${STARTER}, the function \`init\` wrote for its starter case. Delete it from the facade and from verify/ when a case of your own is there.`)
+  }
   const android = androidSdk ? await buildAndroid({ config, sdk: androidSdk, packageDir }) : undefined
 
   const nitrogen = targets.includes('nitro') ? resolveNitrogen() : undefined
