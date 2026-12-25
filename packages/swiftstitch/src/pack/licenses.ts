@@ -1,5 +1,9 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { capture } from '../run.ts'
+import { dependenciesCommand, manifestCommand, wasmScratchPath } from './builders.ts'
+import { CONFIG_FILE, type PackConfig, type Target } from './config.ts'
 
 export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt'
 
@@ -15,7 +19,8 @@ export interface Dependency {
 
 /** What `pack` found for the licenses of one package. */
 export interface Licenses {
-  author: string[]
+  files: string[]
+  notices: string[]
   field?: string
   thirdParty: string
 }
@@ -29,20 +34,12 @@ async function filesNamed(dir: string, ...names: RegExp[]): Promise<string[]> {
   return entries.filter(entry => !entry.isDirectory() && names.some(name => name.test(entry.name))).map(({ name }) => name).sort()
 }
 
-export function authorLicenses(packageDir: string): Promise<string[]> {
-  return filesNamed(packageDir, LICENSE_FILE, NOTICE_FILE)
-}
-
-export function readmes(packageDir: string): Promise<string[]> {
-  return filesNamed(packageDir, README_FILE)
-}
-
-export function licenseField(files: readonly string[], configured?: string): string | undefined {
+function licenseField(files: readonly string[], configured?: string): string | undefined {
   const file = files.find(name => LICENSE_FILE.test(name))
   return configured ?? (file && `SEE LICENSE IN ${file}`)
 }
 
-export function noLicenseNotice(packageDir: string): string {
+function noLicenseNotice(packageDir: string): string {
   return `swiftstitch pack: no license file in ${packageDir}, so nothing in the package says how people may use it. Add a LICENSE before you publish.`
 }
 
@@ -151,10 +148,10 @@ function shipped(dependencies: readonly Dependency[], unused: ReadonlySet<string
   return { packages: known, leftOut: [...leftOut] }
 }
 
-export async function thirdPartyLicenses(
+async function thirdPartyLicenses(
   dependencies: readonly Dependency[],
-  swiftLicense?: string,
-  unused: ReadonlySet<string> = new Set(),
+  swiftLicense: string | undefined,
+  unused: ReadonlySet<string>,
 ): Promise<{ text: string; named: string[]; missing: string[]; leftOut: string[] }> {
   const { packages, leftOut } = shipped(dependencies, unused)
   if (!packages.has(JAVASCRIPTKIT)) throw new Error('`swift package show-dependencies` lists no JavaScriptKit, and the package ships files of it that need its license')
@@ -179,14 +176,48 @@ export async function thirdPartyLicenses(
   return { text: `${sections.join('\n\n')}\n`, named, missing, leftOut }
 }
 
-export function namedDependenciesNotice(names: readonly string[]): string {
+function namedDependenciesNotice(names: readonly string[]): string {
   return `swiftstitch pack: ${THIRD_PARTY_FILE} names your dependencies, for everyone to read: ${names.join(', ')}.`
 }
 
-export function leftOutNotice(names: readonly string[]): string {
+function leftOutNotice(names: readonly string[]): string {
   return `swiftstitch pack: ${THIRD_PARTY_FILE} leaves out ${names.join(', ')}: no target that pack builds depends on ${names.length === 1 ? 'it' : 'them'}.`
 }
 
-export function missingLicensesNotice(names: readonly string[]): string {
+function missingLicensesNotice(names: readonly string[]): string {
   return `swiftstitch pack: no license file in ${names.join(', ')}, so ${THIRD_PARTY_FILE} has none for ${names.length === 1 ? 'it' : 'them'}. Look for the terms before you publish.`
+}
+
+function sourceNotice(config: PackConfig): string {
+  return config.swiftpm?.source
+    ? `swiftstitch pack: the package holds your Swift source, Package.swift and all of Sources/, and everyone who installs it can read it. To leave it out, set \`swiftpm.source\` to false in ${CONFIG_FILE}.`
+    : `swiftstitch pack: your Swift source is not in the package. To ship it, set \`swiftpm.source\` to true in ${CONFIG_FILE}.`
+}
+
+interface LicenseInput {
+  packageDir: string
+  config: PackConfig
+  targets: readonly Target[]
+  swiftResources?: string
+}
+
+export async function collectLicenses({ packageDir, config, targets, swiftResources }: LicenseInput, readSwift = capture): Promise<Licenses> {
+  const graph = JSON.parse(await readSwift(dependenciesCommand(packageDir), { cwd: packageDir })) as Dependency
+  const packed = targets.map(target => (target === 'nitro' ? config.nitro!.target : config[target]!.product))
+  const manifestScratch = await mkdtemp(join(tmpdir(), 'swiftstitch-manifests-'))
+  const unused = await unusedDependencies(graph, packed, dependency => {
+    const own = dependency === graph
+    return readSwift(manifestCommand(own ? wasmScratchPath(packageDir) : manifestScratch), { cwd: own ? packageDir : dependency.path }).then(JSON.parse)
+  }).finally(() => rm(manifestScratch, { recursive: true, force: true }))
+  const thirdParty = await thirdPartyLicenses(graph.dependencies, swiftResources && join(swiftResources, '../../share/swift/LICENSE.txt'), unused)
+  const files = await filesNamed(packageDir, README_FILE, LICENSE_FILE, NOTICE_FILE)
+  const readmes = files.filter(name => README_FILE.test(name))
+  const author = files.filter(name => LICENSE_FILE.test(name) || NOTICE_FILE.test(name))
+  const notices = [sourceNotice(config)]
+  // Not for every configured license: `MIT` with no text beside it still does not say the terms.
+  if (author.length === 0 && config.license !== 'UNLICENSED') notices.push(noLicenseNotice(packageDir))
+  if (thirdParty.named.length > 0) notices.push(namedDependenciesNotice(thirdParty.named))
+  if (thirdParty.leftOut.length > 0) notices.push(leftOutNotice(thirdParty.leftOut))
+  if (thirdParty.missing.length > 0) notices.push(missingLicensesNotice(thirdParty.missing))
+  return { files: [...readmes, ...author], field: licenseField(author, config.license), thirdParty: thirdParty.text, notices }
 }

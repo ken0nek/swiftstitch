@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { authorLicenses, leftOutNotice, licenseField, namedDependenciesNotice, noLicenseNotice, thirdPartyLicenses, unusedDependencies, type Dependency, type Manifest } from '../src/pack/licenses'
+import { collectLicenses, unusedDependencies, type Dependency, type Manifest } from '../src/pack/licenses'
 
 async function withFiles(files: Record<string, string>, body: (dir: string) => Promise<void>): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'swiftstitch-licenses-'))
@@ -26,34 +26,51 @@ const dependency = (dir: string, identity: string, dependencies: Dependency[] = 
   dependencies,
 })
 
-test("the author's license files are the ones a person would look for, whatever the spelling", async () => {
-  await withFiles({ 'LICENSE.md': '', 'LICENCE-MIT': '', COPYING: '', 'NOTICE.txt': '', 'LicenseKit.swift': '', 'Package.swift': '', 'license/x': '' }, async dir => {
-    expect(await authorLicenses(dir)).toEqual(['COPYING', 'LICENCE-MIT', 'LICENSE.md', 'NOTICE.txt'])
+function licenses(dir: string, options: {
+  license?: string
+  swiftResources?: string
+  dependencies?: Dependency[]
+  manifests?: Record<string, Manifest>
+} = {}) {
+  const config = { name: 'app', version: '1.0.0', wasm: { product: 'App' }, license: options.license }
+  const dependencies = options.dependencies ?? [dependency(dir, 'javascriptkit')]
+  return collectLicenses({ packageDir: dir, config, targets: ['wasm'], swiftResources: options.swiftResources }, async (args, { cwd }) => {
+    if (args.includes('show-dependencies')) return JSON.stringify(dependency(dir, 'app', dependencies))
+    const manifest = options.manifests?.[cwd]
+    if (!manifest) throw new Error(`no manifest in ${cwd}`)
+    return JSON.stringify(manifest)
   })
-  await withFiles({ 'Package.swift': '' }, async dir => expect(await authorLicenses(dir)).toEqual([]))
+}
+
+test('README files precede the sorted license and notice files, and only a license sets the field', async () => {
+  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'README.md': '', 'readme-fr': '', 'LICENSE.md': '', 'LICENCE-MIT': '', COPYING: '', 'NOTICE.txt': '', 'LicenseKit.swift': '', 'Package.swift': '', 'license/x': '' }, async dir => {
+    const result = await licenses(dir)
+    expect(result.files).toEqual(['README.md', 'readme-fr', 'COPYING', 'LICENCE-MIT', 'LICENSE.md', 'NOTICE.txt'])
+    expect(result.field).toBe('SEE LICENSE IN COPYING')
+    expect((await licenses(dir, { license: 'GPL-3.0-only' })).field).toBe('GPL-3.0-only')
+  })
+  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'NOTICE.txt': '' }, async dir => {
+    expect((await licenses(dir)).field).toBeUndefined()
+  })
 })
 
-test('package.json points at the license file and never guesses what it says', () => {
-  expect(licenseField(['LICENSE.md', 'NOTICE.txt'])).toBe('SEE LICENSE IN LICENSE.md')
-  expect(licenseField(['COPYING'], 'GPL-3.0-only')).toBe('GPL-3.0-only')
-  expect(licenseField(['NOTICE.txt'])).toBeUndefined()
-  expect(licenseField([])).toBeUndefined()
-})
-
-test('a package with no license is told so in one line that names the directory', () => {
-  expect(noLicenseNotice('/work/hello')).toMatch(/^swiftstitch pack: no license file in \/work\/hello.*publish\.$/)
+test('a README alone leaves the license unset and the notice names the package directory', async () => {
+  await withFiles({ 'javascriptkit/LICENSE': 'MIT', README: '' }, async dir => {
+    const { files, field, notices } = await licenses(dir)
+    expect(files).toEqual(['README'])
+    expect(field).toBeUndefined()
+    expect(notices[1]).toBe(`swiftstitch pack: no license file in ${dir}, so nothing in the package says how people may use it. Add a LICENSE before you publish.`)
+  })
 })
 
 test('JavaScriptKit comes with its text and without the packages only its build uses', async () => {
   await withFiles({ 'javascriptkit/LICENSE': 'MIT, Yuta Saito\n', 'swift-syntax/LICENSE.txt': 'Apache', 'collections/LICENSE.txt': 'Apache, Apple\n', 'deep/LICENSE': 'BSD, Deep\n' }, async dir => {
-    const { text, missing, named } = await thirdPartyLicenses([
+    const { thirdParty: text, notices } = await licenses(dir, { dependencies: [
       dependency(dir, 'javascriptkit', [dependency(dir, 'swift-syntax')]),
       dependency(dir, 'collections', [dependency(dir, 'deep')]),
       dependency(dir, 'deep'),
-    ])
-    expect(missing).toEqual([])
-    expect(named).toEqual(['collections', 'deep'])
-    expect(namedDependenciesNotice(named)).toBe('swiftstitch pack: THIRD-PARTY-LICENSES.txt names your dependencies, for everyone to read: collections, deep.')
+    ] })
+    expect(notices.slice(2)).toEqual(['swiftstitch pack: THIRD-PARTY-LICENSES.txt names your dependencies, for everyone to read: collections, deep.'])
     expect(text).toContain('javascriptkit 1.2.3, https://example.com/javascriptkit.git')
     expect(text).toContain('MIT, Yuta Saito')
     expect(text).toContain('Apache, Apple')
@@ -64,31 +81,39 @@ test('JavaScriptKit comes with its text and without the packages only its build 
 })
 
 test('the license of Swift goes in where its headers and runtime libraries do', async () => {
-  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'swift.txt': 'Apache with the runtime exception' }, async dir => {
-    const jsk = [dependency(dir, 'javascriptkit')]
-    expect((await thirdPartyLicenses(jsk, join(dir, 'swift.txt'))).text).toMatch(/android\/[^]*Apache with the runtime exception/)
-    expect((await thirdPartyLicenses(jsk)).text).not.toContain('Apache')
+  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'share/swift/LICENSE.txt': 'Apache with the runtime exception' }, async dir => {
+    expect((await licenses(dir, { swiftResources: join(dir, 'lib/swift') })).thirdParty).toMatch(/android\/[^]*Apache with the runtime exception/)
+    expect((await licenses(dir)).thirdParty).not.toContain('Apache')
   })
 })
 
-test('a dependency with no license file is named, and JavaScriptKit without one stops pack', async () => {
-  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'bare/Package.swift': '' }, async dir => {
-    expect((await thirdPartyLicenses([dependency(dir, 'javascriptkit'), dependency(dir, 'bare')])).missing).toEqual(['bare'])
-    await expect(thirdPartyLicenses([{ ...dependency(dir, 'bare'), identity: 'javascriptkit', name: 'JavaScriptKit' }])).rejects.toThrow('JavaScriptKit')
-    await expect(thirdPartyLicenses([])).rejects.toThrow('JavaScriptKit')
+test('JavaScriptKit missing or without a license stops pack', async () => {
+  await withFiles({ 'javascriptkit/Package.swift': '' }, async dir => {
+    await expect(licenses(dir)).rejects.toThrow('javascriptkit')
+    await expect(licenses(dir, { dependencies: [] })).rejects.toThrow('JavaScriptKit')
   })
 })
 
-test('a dependency the caller found unused has no section and is named as left out, and one below it that something else uses stays', async () => {
-  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'big/LICENSE': 'BSD, Big', 'unused/LICENSE': 'GPL, Unused', 'shared/LICENSE': 'ISC, Shared' }, async dir => {
-    const graph = [dependency(dir, 'javascriptkit', [dependency(dir, 'swift-syntax')]), dependency(dir, 'big', [dependency(dir, 'unused', [dependency(dir, 'shared')])])]
-    const { text, named, leftOut } = await thirdPartyLicenses(graph, undefined, new Set(['unused', 'swift-syntax']))
-    expect(named).toEqual(['big', 'shared'])
-    expect(leftOut).toEqual(['unused'])
-    expect(text).toContain('ISC, Shared')
-    expect(text).not.toContain('GPL, Unused')
-    expect(leftOutNotice(leftOut)).toBe('swiftstitch pack: THIRD-PARTY-LICENSES.txt leaves out unused: no target that pack builds depends on it.')
-    expect(leftOutNotice(['a', 'b'])).toEndWith('leaves out a, b: no target that pack builds depends on them.')
+test('notices follow the source, author, included, unused and missing license order', async () => {
+  await withFiles({ 'javascriptkit/LICENSE': 'MIT', 'big/LICENSE': 'BSD, Big', 'unused/LICENSE': 'GPL, Unused', 'shared/LICENSE': 'ISC, Shared', 'bare/Package.swift': '' }, async dir => {
+    const shared = dependency(dir, 'shared')
+    const big = dependency(dir, 'big', [dependency(dir, 'unused', [shared]), shared])
+    const { thirdParty, notices } = await licenses(dir, {
+      dependencies: [dependency(dir, 'javascriptkit'), big, dependency(dir, 'bare'), dependency(dir, 'other')],
+      manifests: {
+        [dir]: manifest({ targets: { App: [product('Big', 'big'), product('Bare', 'bare')] }, declares: ['big', 'bare'] }),
+        [big.path]: manifest({ products: { Big: ['Big'] }, targets: { Big: [product('Shared', 'shared')] }, declares: ['shared', 'unused'] }),
+      },
+    })
+    expect(thirdParty).toContain('ISC, Shared')
+    expect(thirdParty).not.toContain('GPL, Unused')
+    expect(notices).toEqual([
+      expect.stringContaining('your Swift source is not in the package'),
+      expect.stringContaining(`no license file in ${dir},`),
+      'swiftstitch pack: THIRD-PARTY-LICENSES.txt names your dependencies, for everyone to read: big, shared.',
+      'swiftstitch pack: THIRD-PARTY-LICENSES.txt leaves out unused, other: no target that pack builds depends on them.',
+      'swiftstitch pack: no license file in bare, so THIRD-PARTY-LICENSES.txt has none for it. Look for the terms before you publish.',
+    ])
   })
 })
 

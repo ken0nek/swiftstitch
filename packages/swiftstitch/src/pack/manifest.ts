@@ -1,4 +1,4 @@
-import { CONFIG_FILE, type PackConfig, type Target } from './config.ts'
+import { type PackConfig, type Target } from './config.ts'
 import { THIRD_PARTY_FILE, type Licenses } from './licenses.ts'
 
 export const PACK_RECORD_FILE = 'swiftstitch-pack.json'
@@ -42,12 +42,6 @@ export function swiftPackageDir(config: PackConfig): string {
   return `swiftpm/${config.name.split('/').at(-1)}`
 }
 
-export function sourceNotice(config: PackConfig): string {
-  return config.swiftpm?.source
-    ? `swiftstitch pack: the package holds your Swift source, Package.swift and all of Sources/, and everyone who installs it can read it. To leave it out, set \`swiftpm.source\` to false in ${CONFIG_FILE}.`
-    : `swiftstitch pack: your Swift source is not in the package. To ship it, set \`swiftpm.source\` to true in ${CONFIG_FILE}.`
-}
-
 export interface PackageToJsManifest {
   exports?: Record<string, unknown>
   dependencies?: Record<string, string>
@@ -58,7 +52,7 @@ export function composePackageJson(
   packageToJs: PackageToJsManifest,
   targets: readonly Target[],
   nitro?: NitroPackage,
-  options: { integerChecks?: boolean; readmes?: readonly string[]; licenses?: Licenses } = {},
+  options: { integerChecks?: boolean; licenses?: Licenses } = {},
 ): PackedPackageJson {
   const browser: EntryPoint = {
     types: `./${WASM_DIR}/index.d.ts`,
@@ -66,8 +60,7 @@ export function composePackageJson(
   }
   const files = ['node.js', 'node.d.ts', `${WASM_DIR}/`, PACK_RECORD_FILE]
   if (options.integerChecks) files.push(BROWSER_ENTRY_FILE, WASM_CHECKS_FILE)
-  files.push(...(options.readmes ?? []))
-  if (options.licenses) files.push(...options.licenses.author, THIRD_PARTY_FILE)
+  if (options.licenses) files.push(...options.licenses.files, THIRD_PARTY_FILE)
   if (targets.includes('swiftpm') && config.swiftpm?.source) files.push('swiftpm/')
   if (targets.includes('android')) files.push('android/')
 

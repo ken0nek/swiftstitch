@@ -50,7 +50,6 @@ export interface AssembleInput {
   wasmOpt?: string
   brotli?: boolean
   integerChecks?: IntegerChecks
-  readmes?: readonly string[]
   licenses?: Licenses
   android?: AndroidArtifacts[]
   nitro?: NitroPackage
@@ -112,9 +111,8 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
     await writeFile(join(stageDir, BROWSER_ENTRY_FILE), browserEntrySource())
   }
 
-  for (const file of input.readmes ?? []) await cp(join(packageDir, file), join(stageDir, file), { dereference: true })
   if (input.licenses) {
-    for (const file of input.licenses.author) await cp(join(packageDir, file), join(stageDir, file), { dereference: true })
+    for (const file of input.licenses.files) await cp(join(packageDir, file), join(stageDir, file), { dereference: true })
     await writeFile(join(stageDir, THIRD_PARTY_FILE), input.licenses.thirdParty)
   }
 
@@ -228,7 +226,7 @@ export async function assemblePackage(input: AssembleInput): Promise<PackRecord>
   await writeFile(join(stageDir, PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n')
   await writeFile(
     join(stageDir, 'package.json'),
-    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro, { integerChecks, readmes: input.readmes, licenses: input.licenses }), null, 2) + '\n',
+    JSON.stringify(composePackageJson(config, packageToJs, targets, input.nitro, { integerChecks, licenses: input.licenses }), null, 2) + '\n',
   )
   return record
 }
