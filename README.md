@@ -51,6 +51,9 @@ calc.addInt(2, 3)    // 5
 Call `init()` once and share what it returns. Each call loads another copy, and an
 object made in one copy gives wrong answers in the other, with no error.
 
+The same import works in a web page built with a bundler such as Vite. A page with no
+bundler needs an import map for the package and for `@bjorn3/browser_wasi_shim`.
+
 Put Swift libraries that are used together in one npm package, with a `@JS` target
 that imports them all. JavaScript then loads them once, with one Swift runtime.
 
@@ -91,11 +94,18 @@ You need:
 
 - A Mac. Nothing has been run on Linux or Windows.
 - Node 24 or newer, with npm.
-- A Swift toolchain from [swift.org](https://www.swift.org/install/). The one in Xcode
-  cannot build for WebAssembly. Version 6.4.3 is a 1.6 GB download and takes 4.9 GB
-  on disk.
-- The [Swift SDK for WebAssembly](https://www.swift.org/documentation/articles/wasm-getting-started.html)
-  of the same version, a 93 MB download.
+- Swift 6.4.4 from [swift.org](https://www.swift.org/install/macos/), a 1.6 GB download
+  that takes 4.9 GB on disk. The Swift in Xcode cannot build for WebAssembly, even when
+  its version is the same. `doctor` accepts 6.3 or newer, and 6.4.4 is the version the
+  `node`, `browser` and `swiftpm` rows of the examples are tested with.
+- The Swift SDK for WebAssembly of exactly the same version, a 93 MB download. Swift's own
+  [guide](https://www.swift.org/documentation/articles/wasm-getting-started.html) has the
+  command for the newest version only. For 6.4.4 it is:
+
+  ```sh
+  swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+  ```
+
 - About 1 GB for the build directory of each package you pack, `.build/wasm`.
 - Chrome, Chromium or Edge, for the `browser` row.
 
@@ -110,8 +120,11 @@ npx swiftstitch doctor
 when its last line says `Ready to pack and verify.` `npx` finds the tool in
 `~/first-run` and in every directory below it.
 
-Make a Swift package with one public function, or copy one of your own into
-`~/first-run` and start at `init`:
+If `doctor` gave you an `export TOOLCHAINS=...` line, it holds for the terminal you ran it
+in. Run it again in each new one, or add it to your `~/.zshrc`. Without it, the
+terminal uses Xcode's Swift again.
+
+Make a Swift package with one public function:
 
 ```sh
 mkdir Hello && cd Hello
@@ -189,15 +202,28 @@ row fails, and every command exits 2 when the command line is wrong.
 
 Two things can stop a first run:
 
-- **The `swift` on your `PATH` is Xcode's, or no Swift SDK matches it.** If a
-  matching pair is installed, `doctor` prints the `export TOOLCHAINS=...` line that
-  selects it. Otherwise it links to the page that has the install command.
+- **The `swift` on your `PATH` is Xcode's, or no Swift SDK matches it.** When a
+  swift.org toolchain and the SDK of the same version are both installed, `doctor`
+  prints the `export TOOLCHAINS=...` line that selects them. If you have installed only
+  the toolchain, install the SDK of its version and run `doctor` again.
 - **No browser is found.** The `browser` row then reads `skipped`, with the
   reason.
 
 [`init` in the RUNBOOK](https://github.com/ken0nek/swiftstitch/blob/main/packages/swiftstitch/RUNBOOK.md#init)
 says which functions it exports for you and which it leaves to you. Your library
 imports nothing from SwiftStitch or JavaScriptKit.
+
+### In your own package
+
+Commit first, because `init` edits `Package.swift`. Then, in the directory that holds it:
+
+```sh
+npx swiftstitch init
+```
+
+Outside `~/first-run`, `npx` asks before it downloads the tool. `init` ends with what to
+do next, with your names filled in: the function to write the first case for, the three
+files, and the `pack` and `verify` commands. Add `out/` to your `.gitignore`.
 
 ### With a coding agent
 

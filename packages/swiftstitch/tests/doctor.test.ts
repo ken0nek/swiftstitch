@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { atLeast, checkTools, formatChecks, ready, TESTED_SWIFT, type Lookup } from '../src/doctor'
@@ -156,6 +156,14 @@ test('the SDK fix is a command for the version of the Swift in use', async () =>
   expect(other).toContain(url('6.3.1'))
   expect(other).not.toContain(TESTED_SWIFT.wasmSdkChecksum)
   expect(other).toContain('https://www.swift.org/api/v1/install/releases.json')
+})
+
+test('the README names the tested Swift and the SDK command doctor prints for it', async () => {
+  const readme = await readFile(join(import.meta.dirname, '../../../README.md'), 'utf8')
+  const swift = `Swift version ${TESTED_SWIFT.version} (swift-${TESTED_SWIFT.version}-RELEASE)\n`
+  const { fix } = await named(lookup({ outputs: { 'swift --version': swift, 'swift sdk list': '' } }), 'Swift SDK for WebAssembly')
+  expect(readme).toContain(`- Swift ${TESTED_SWIFT.version} from [swift.org]`)
+  expect(readme).toContain(`  ${fix}\n`)
 })
 
 test('a toolchain that TOOLCHAINS does not select is not offered', async () => {

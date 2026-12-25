@@ -9,7 +9,7 @@ import { findBrowser } from './verify/browser.ts'
 /** The `swift-tools-version` of JavaScriptKit 0.65.0, whose plugins `pack` runs. */
 const SWIFT_FLOOR = '6.3'
 
-/** The version the examples pass on, and the checksum swift.org publishes for its WebAssembly SDK. */
+/** The version the examples pass `node`, `browser` and `swiftpm` on, and the checksum swift.org publishes for its WebAssembly SDK. */
 export const TESTED_SWIFT = {
   version: '6.4.4',
   wasmSdkChecksum: '01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734',
