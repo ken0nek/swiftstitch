@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { refuseXcodeSwift } from '../doctor.ts'
 import { STARTER } from '../init.ts'
 import { capture, run } from '../run.ts'
 import { buildAndroid } from './android.ts'
@@ -40,6 +41,7 @@ export async function runPack(options: PackOptions): Promise<PackResult> {
 
   const toolchain = (await capture(['swift', '--version'], { cwd: packageDir })).split('\n')[0]
   const installed = installedSdks(await capture(['swift', 'sdk', 'list'], { cwd: packageDir }))
+  await refuseXcodeSwift(toolchain, installed)
   const wasmSdk = options.wasmSdk ?? derivedSdkId({ toolchain, platform: 'wasm', installed })
   const androidSdk = targets.includes('android')
     ? (options.androidSdk ?? derivedSdkId({ toolchain, platform: 'android', installed }))

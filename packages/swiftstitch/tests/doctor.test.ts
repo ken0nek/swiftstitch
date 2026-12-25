@@ -272,3 +272,58 @@ test('pack names doctor when a tool it runs is missing', async () => {
     await rm(packageDir, { recursive: true, force: true })
   }
 })
+
+const xcodeSwift = `echo "$*" >>"$HOME/swift.log"
+case "$TOOLCHAINS $*" in
+  "org.swift.643 --version") echo "Apple Swift version 6.4.3 (swift-6.4.3-RELEASE)" ;;
+  *--version) echo "Apple Swift version 6.4.3 (swiftlang-6.4.3.1.9 clang-2100.4.1.1)" ;;
+  *"sdk list") echo swift-6.4.3-RELEASE_wasm ;;
+esac`
+
+test("pack refuses Xcode's Swift before it builds, with the fix doctor prints, also when an SDK is named", async () => {
+  await withTools({ swift: xcodeSwift, plutil: 'echo org.swift.643', node: 'echo v26.0.0', npm: 'echo 11.0.0' }, async home => {
+    await writeFile(join(home, 'swiftstitch.json'), JSON.stringify({ name: 'a', version: '1.0.0', wasm: { product: 'A' } }))
+    const pack = async (args: string[], env: Record<string, string> = {}) => {
+      const proc = Bun.spawn([process.execPath, cli, 'pack', '--package-dir', home, '--out', home, ...args], { env: { PATH: home, HOME: home, ...env }, stdout: 'pipe', stderr: 'pipe' })
+      const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+      return { stderr, code }
+    }
+    const built = async () => /^package/m.test(await readFile(join(home, 'swift.log'), 'utf8'))
+
+    const install = await pack([])
+    expect(install.code).toBe(1)
+    expect(install.stderr).toContain('https://www.swift.org/install/')
+
+    await mkdir(join(home, 'Library/Developer/Toolchains/swift-6.4.3-RELEASE.xctoolchain'), { recursive: true })
+    const fix = (await doctorExit(home)).stdout.split('\n').find(line => line.includes('export TOOLCHAINS=org.swift.643'))?.trim()
+    expect(fix).toBeDefined()
+    for (const args of [[], ['--wasm-sdk', 'swift-6.4.3-RELEASE_wasm']]) {
+      const { stderr, code } = await pack(args)
+      expect(code).toBe(1)
+      expect(stderr).toContain("6.4.3, Xcode's own")
+      expect(stderr).toContain(fix!)
+    }
+    expect(await built()).toBe(false)
+
+    await pack([], { TOOLCHAINS: 'org.swift.643' })
+    expect(await built()).toBe(true)
+  })
+})
+
+test('the Android SDK fix is a command for the Swift in use, or for the one the other rows select', async () => {
+  const url = (version: string) =>
+    `swift sdk install https://download.swift.org/swift-${version}-release/android-sdk/swift-${version}-RELEASE/swift-${version}-RELEASE_android.artifactbundle.tar.gz --checksum `
+  const fix = async (changes: Parameters<typeof lookup>[0]) => (await named(lookup(changes), 'Swift SDK for Android')).fix
+  const tested = `Swift version ${TESTED_SWIFT.version} (swift-${TESTED_SWIFT.version}-RELEASE)\n`
+  expect(await fix({ outputs: { 'swift --version': tested } })).toBe(`${url(TESTED_SWIFT.version)}${TESTED_SWIFT.androidSdkChecksum}`)
+  const older = await fix({ outputs: { 'swift sdk list': 'swift-6.4.3-RELEASE_wasm\n' } })
+  expect(older).toContain(url('6.4.3'))
+  expect(older).toContain('"Android SDK" under 6.4.3 in https://www.swift.org/api/v1/install/releases.json')
+
+  const xcode = (sdks: string) => ({
+    toolchains: async () => [{ version: '6.4.3', id: 'org.swift.643' }],
+    outputs: { 'swift --version': XCODE, 'swift sdk list': sdks, 'org.swift.643 swift --version': RELEASE },
+  })
+  expect(await fix(xcode('swift-6.4.3-RELEASE_wasm\n'))).toContain(url('6.4.3'))
+  expect(await fix(xcode('swift-6.4.3-RELEASE_android\nswift-6.4.3-RELEASE_wasm\n'))).toContain('export TOOLCHAINS=org.swift.643')
+})

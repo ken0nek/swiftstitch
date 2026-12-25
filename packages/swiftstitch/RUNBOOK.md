@@ -45,8 +45,8 @@ A flag takes its value as `--out dir` or `--out=dir`. In a clone,
 install. The rest of this file writes `swiftstitch` for either.
 
 `npx swiftstitch doctor` checks the tools `pack` and `verify` run, names the
-version of each and says how to install a missing one. For the Swift SDK for
-WebAssembly it prints the install command for the version of your Swift. When a
+version of each and says how to install a missing one. For a missing
+Swift SDK it prints the install command for the version of your Swift. When a
 swift.org toolchain is installed but not in use, it prints the
 `export TOOLCHAINS=...` line that selects it, which holds for that terminal only.
 It exits 0 when a run without `--experimental` can work. It lists the tools of
@@ -62,7 +62,8 @@ Both commands use the `swift` on `PATH`. `pack` derives the Swift SDK id from
 its version. If no SDK of that id is installed, `pack` stops before the build
 and lists the ones that are. Choose a toolchain with `TOOLCHAINS=<toolchain id>`,
 or an SDK with `--wasm-sdk <id>` and `--android-sdk <id>`. The Swift that comes with
-Xcode cannot build for WebAssembly.
+Xcode cannot build for WebAssembly, also with `--wasm-sdk`. `pack` then stops before
+the build with the same fix as `doctor`.
 
 ## `init`
 
