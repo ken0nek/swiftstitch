@@ -7,7 +7,7 @@
     },
     "packages/swiftstitch": {
       "name": "swiftstitch",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "bin": {
         "swiftstitch": "./dist/cli.js",
       },
