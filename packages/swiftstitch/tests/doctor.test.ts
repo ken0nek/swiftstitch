@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { atLeast, checkTools, formatChecks, ready, type Lookup } from '../src/doctor'
+import { atLeast, checkTools, formatChecks, ready, TESTED_SWIFT, type Lookup } from '../src/doctor'
 import { runPack } from '../src/pack'
 
 const RELEASE = 'Apple Swift version 6.4.3 (swift-6.4.3-RELEASE)\nTarget: arm64-apple-macosx27.0\n'
@@ -64,7 +64,7 @@ test('each tool the basic run needs stops it when missing, and says how to insta
     ['Node.js', lookup({ outputs: { 'node --version': 'v22.21.0\n' } }), /Node\.js 24 or newer.*https:\/\/nodejs\.org/],
     ['npm', lookup({ outputs: { 'npm --version': undefined } }), /https:\/\/nodejs\.org/],
     ['Swift', lookup({ outputs: { 'swift --version': undefined } }), /https:\/\/www\.swift\.org\/install/],
-    ['Swift SDK for WebAssembly', lookup({ outputs: { 'swift sdk list': '' } }), /swift-6\.4\.3-RELEASE_wasm.*https:\/\/www\.swift\.org\/documentation\/articles\/wasm-getting-started\.html/],
+    ['Swift SDK for WebAssembly', lookup({ outputs: { 'swift sdk list': '' } }), /swift sdk install https:\/\/download\.swift\.org\/.*swift-6\.4\.3-RELEASE_wasm/],
   ]
   for (const [name, from, fix] of cases) {
     const check = await named(from, name)
@@ -101,6 +101,61 @@ test('when a toolchain with a matching SDK is already installed, the fix is the 
   })
   expect((await named(from, 'Swift')).fix).toContain('export TOOLCHAINS=org.swift.643')
   expect((await named(from, 'Swift SDK for WebAssembly')).fix).toContain('export TOOLCHAINS=org.swift.643')
+})
+
+test('when a swift.org toolchain is installed without its SDK, the fix selects it and names that SDK', async () => {
+  const from = lookup({
+    toolchains: async () => [
+      { version: '6.2.4', id: 'org.swift.624' },
+      { version: '6.4.3', id: 'org.swift.643' },
+    ],
+    outputs: {
+      'swift --version': XCODE,
+      'swift sdk list': '',
+      'org.swift.643 swift --version': RELEASE,
+      'org.swift.624 swift --version': 'Apple Swift version 6.2.4 (swift-6.2.4-RELEASE)\n',
+    },
+  })
+  const { ok, fix } = await named(from, 'Swift')
+  expect(ok).toBe(false)
+  expect(fix).toContain('Swift 6.4.3 from swift.org is installed')
+  expect(fix).toContain('export TOOLCHAINS=org.swift.643')
+  expect(fix).not.toContain('https://www.swift.org/install/')
+  expect((await named(from, 'Swift SDK for WebAssembly')).fix).toContain('/swift-6.4.3-RELEASE_wasm.artifactbundle.tar.gz')
+})
+
+test('a usable Swift without its SDK is not told to select another toolchain', async () => {
+  const from = lookup({
+    toolchains: async () => [{ version: '6.4.3', id: 'org.swift.643' }],
+    outputs: { 'swift sdk list': '', 'org.swift.643 swift --version': RELEASE },
+  })
+  expect(await named(from, 'Swift')).toMatchObject({ ok: true, found: '6.4.3' })
+  expect((await named(from, 'Swift SDK for WebAssembly')).fix).not.toContain('TOOLCHAINS')
+})
+
+test('a usable Swift newer than the installed pair gets the command for its own SDK beside the older pair', async () => {
+  const from = lookup({
+    toolchains: async () => [{ version: '6.3.1', id: 'org.swift.631' }],
+    outputs: {
+      'swift sdk list': 'swift-6.3.1-RELEASE_wasm\n',
+      'org.swift.631 swift --version': 'Apple Swift version 6.3.1 (swift-6.3.1-RELEASE)\n',
+    },
+  })
+  const lines = formatChecks(await checkTools(from)).split('\n')
+  expect(lines).toContainEqual(expect.stringMatching(/^ {11}.*export TOOLCHAINS=org\.swift\.631$/))
+  expect(lines).toContainEqual(expect.stringMatching(/^ {11}.*\/swift-6\.4\.3-RELEASE_wasm\.artifactbundle\.tar\.gz/))
+})
+
+test('the SDK fix is a command for the version of the Swift in use', async () => {
+  const sdkFix = async (version: string) =>
+    (await named(lookup({ outputs: { 'swift --version': `Swift version ${version} (swift-${version}-RELEASE)\n`, 'swift sdk list': '' } }), 'Swift SDK for WebAssembly')).fix
+  const url = (version: string) =>
+    `swift sdk install https://download.swift.org/swift-${version}-release/wasm-sdk/swift-${version}-RELEASE/swift-${version}-RELEASE_wasm.artifactbundle.tar.gz --checksum `
+  expect(await sdkFix(TESTED_SWIFT.version)).toContain(`${url(TESTED_SWIFT.version)}${TESTED_SWIFT.wasmSdkChecksum}`)
+  const other = await sdkFix('6.3.1')
+  expect(other).toContain(url('6.3.1'))
+  expect(other).not.toContain(TESTED_SWIFT.wasmSdkChecksum)
+  expect(other).toContain('https://www.swift.org/api/v1/install/releases.json')
 })
 
 test('a toolchain that TOOLCHAINS does not select is not offered', async () => {

@@ -45,9 +45,12 @@ A flag takes its value as `--out dir` or `--out=dir`. In a clone,
 install. The rest of this file writes `swiftstitch` for either.
 
 `npx swiftstitch doctor` checks the tools `pack` and `verify` run, names the
-version of each and says how to install a missing one. It exits 0 when a run
-without `--experimental` can work. It lists the tools of the experimental
-targets apart, and they do not change the exit code.
+version of each and says how to install a missing one. For the Swift SDK for
+WebAssembly it prints the install command for the version of your Swift. When a
+swift.org toolchain is installed but not in use, it prints the
+`export TOOLCHAINS=...` line that selects it, which holds for that terminal only.
+It exits 0 when a run without `--experimental` can work. It lists the tools of
+the experimental targets apart, and they do not change the exit code.
 
 Every command exits 0 when it did its work. It exits 1 when the run failed: a
 build, a missing tool, or a `verify` row that differs from the expected table. It
